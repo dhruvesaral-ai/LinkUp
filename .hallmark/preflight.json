@@ -1,0 +1,12 @@
+{
+  "scanned": "2026-12-05",
+  "findings": {
+    "fonts": "React Native system stack (Sticker: Bowlby One SC + Sofia Sans mapped to heavy sans)",
+    "palette": "src/theme/tokens.ts — Sticker colourway sheet",
+    "motion": "react-native-reanimated 4 + gesture-handler",
+    "spacing": "4pt scale in tokens",
+    "framework": "React Native 0.88 CLI, TypeScript, yarn 3"
+  },
+  "preserve": ["RN project shell, yarn, new architecture"],
+  "introduce": ["Sticker app tokens, tab shell, chat/call flows, async storage profile"]
+}

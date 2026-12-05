@@ -1,5 +1,29 @@
 This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
 
+# LinkUp
+
+Social scaffold: find people nearby, wave to connect, chat, and open voice or video call screens. Profile and wave history persist with **Async Storage**. UI follows Hallmark **Sticker** tokens in `src/theme/tokens.ts`.
+
+## Libraries
+
+| Package | Role |
+| --- | --- |
+| `@react-navigation/*` | Tabs + stack (chat & call flows) |
+| `@react-native-async-storage/async-storage` | Local profile & waves |
+| `react-native-vector-icons` | Tab and action icons (Feather) |
+| `react-native-reanimated` + `react-native-gesture-handler` | List reveals, call pulse |
+| `react-native-worklets` | Reanimated peer |
+
+## App map
+
+- **Onboarding** — display name and vibe tag saved to Async Storage  
+- **Discover** — mock nearby list, send wave, open chat  
+- **Chats** — thread list and composer (mock messages)  
+- **Calls** — log + voice/video shells (wire WebRTC or your SDK)  
+- **Profile** — reset local profile  
+
+Voice/video screens are UI shells; plug in Agora, Twilio, or WebRTC when you have a backend.
+
 # Getting Started
 
 > **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.

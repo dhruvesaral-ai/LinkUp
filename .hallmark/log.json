@@ -1,0 +1,12 @@
+[
+  {
+    "prompt": "finding friends chat call video call social app",
+    "scope": "app",
+    "shape": "app screen",
+    "theme": "sticker",
+    "genre": "playful",
+    "signature": "live friend radar on Discover",
+    "sections": ["onboarding", "discover", "chats", "calls", "profile", "call modals"],
+    "entry": "2026-12-05-linkup-scaffold"
+  }
+]
