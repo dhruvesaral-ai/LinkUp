@@ -1472,6 +1472,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@emnapi/runtime@npm:^1.11.3":
+  version: 1.11.3
+  resolution: "@emnapi/runtime@npm:1.11.3"
+  dependencies:
+    tslib: ^2.4.0
+  checksum: 844b828dee5318f3645d7eb673e59e527e552483d8caa42afe420753363c6ff2599718100a456483d589dff4f1f3cf1c66010d80b11154c899ebf68fd40fc359
+  languageName: node
+  linkType: hard
+
 "@eslint-community/eslint-utils@npm:^4.2.0, @eslint-community/eslint-utils@npm:^4.9.1":
   version: 4.10.1
   resolution: "@eslint-community/eslint-utils@npm:4.10.1"
@@ -1552,6 +1561,251 @@ __metadata:
   version: 2.0.3
   resolution: "@humanwhocodes/object-schema@npm:2.0.3"
   checksum: d3b78f6c5831888c6ecc899df0d03bcc25d46f3ad26a11d7ea52944dc36a35ef543fad965322174238d677a43d5c694434f6607532cff7077062513ad7022631
+  languageName: node
+  linkType: hard
+
+"@img/colour@npm:^1.1.0":
+  version: 1.1.0
+  resolution: "@img/colour@npm:1.1.0"
+  checksum: 1572b4f154fe5987e02e107c32f64a9f50a18cab4a2015b7e53f48317b20c58e00cc2e09467378a2d4f06a6139cabd259b1b6d224e79a3bd6b66daea70a6613d
+  languageName: node
+  linkType: hard
+
+"@img/sharp-darwin-arm64@npm:0.35.6":
+  version: 0.35.6
+  resolution: "@img/sharp-darwin-arm64@npm:0.35.6"
+  dependencies:
+    "@img/sharp-libvips-darwin-arm64": 1.3.5
+  dependenciesMeta:
+    "@img/sharp-libvips-darwin-arm64":
+      optional: true
+  conditions: os=darwin & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@img/sharp-darwin-x64@npm:0.35.6":
+  version: 0.35.6
+  resolution: "@img/sharp-darwin-x64@npm:0.35.6"
+  dependencies:
+    "@img/sharp-libvips-darwin-x64": 1.3.5
+  dependenciesMeta:
+    "@img/sharp-libvips-darwin-x64":
+      optional: true
+  conditions: os=darwin & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@img/sharp-freebsd-wasm32@npm:0.35.6":
+  version: 0.35.6
+  resolution: "@img/sharp-freebsd-wasm32@npm:0.35.6"
+  dependencies:
+    "@img/sharp-wasm32": 0.35.6
+  conditions: os=freebsd
+  languageName: node
+  linkType: hard
+
+"@img/sharp-libvips-darwin-arm64@npm:1.3.5":
+  version: 1.3.5
+  resolution: "@img/sharp-libvips-darwin-arm64@npm:1.3.5"
+  conditions: os=darwin & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@img/sharp-libvips-darwin-x64@npm:1.3.5":
+  version: 1.3.5
+  resolution: "@img/sharp-libvips-darwin-x64@npm:1.3.5"
+  conditions: os=darwin & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@img/sharp-libvips-linux-arm64@npm:1.3.5":
+  version: 1.3.5
+  resolution: "@img/sharp-libvips-linux-arm64@npm:1.3.5"
+  conditions: os=linux & cpu=arm64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@img/sharp-libvips-linux-arm@npm:1.3.5":
+  version: 1.3.5
+  resolution: "@img/sharp-libvips-linux-arm@npm:1.3.5"
+  conditions: os=linux & cpu=arm & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@img/sharp-libvips-linux-ppc64@npm:1.3.5":
+  version: 1.3.5
+  resolution: "@img/sharp-libvips-linux-ppc64@npm:1.3.5"
+  conditions: os=linux & cpu=ppc64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@img/sharp-libvips-linux-riscv64@npm:1.3.5":
+  version: 1.3.5
+  resolution: "@img/sharp-libvips-linux-riscv64@npm:1.3.5"
+  conditions: os=linux & cpu=riscv64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@img/sharp-libvips-linux-s390x@npm:1.3.5":
+  version: 1.3.5
+  resolution: "@img/sharp-libvips-linux-s390x@npm:1.3.5"
+  conditions: os=linux & cpu=s390x & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@img/sharp-libvips-linux-x64@npm:1.3.5":
+  version: 1.3.5
+  resolution: "@img/sharp-libvips-linux-x64@npm:1.3.5"
+  conditions: os=linux & cpu=x64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@img/sharp-libvips-linuxmusl-arm64@npm:1.3.5":
+  version: 1.3.5
+  resolution: "@img/sharp-libvips-linuxmusl-arm64@npm:1.3.5"
+  conditions: os=linux & cpu=arm64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@img/sharp-libvips-linuxmusl-x64@npm:1.3.5":
+  version: 1.3.5
+  resolution: "@img/sharp-libvips-linuxmusl-x64@npm:1.3.5"
+  conditions: os=linux & cpu=x64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@img/sharp-linux-arm64@npm:0.35.6":
+  version: 0.35.6
+  resolution: "@img/sharp-linux-arm64@npm:0.35.6"
+  dependencies:
+    "@img/sharp-libvips-linux-arm64": 1.3.5
+  dependenciesMeta:
+    "@img/sharp-libvips-linux-arm64":
+      optional: true
+  conditions: os=linux & cpu=arm64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@img/sharp-linux-arm@npm:0.35.6":
+  version: 0.35.6
+  resolution: "@img/sharp-linux-arm@npm:0.35.6"
+  dependencies:
+    "@img/sharp-libvips-linux-arm": 1.3.5
+  dependenciesMeta:
+    "@img/sharp-libvips-linux-arm":
+      optional: true
+  conditions: os=linux & cpu=arm & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@img/sharp-linux-ppc64@npm:0.35.6":
+  version: 0.35.6
+  resolution: "@img/sharp-linux-ppc64@npm:0.35.6"
+  dependencies:
+    "@img/sharp-libvips-linux-ppc64": 1.3.5
+  dependenciesMeta:
+    "@img/sharp-libvips-linux-ppc64":
+      optional: true
+  conditions: os=linux & cpu=ppc64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@img/sharp-linux-riscv64@npm:0.35.6":
+  version: 0.35.6
+  resolution: "@img/sharp-linux-riscv64@npm:0.35.6"
+  dependencies:
+    "@img/sharp-libvips-linux-riscv64": 1.3.5
+  dependenciesMeta:
+    "@img/sharp-libvips-linux-riscv64":
+      optional: true
+  conditions: os=linux & cpu=riscv64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@img/sharp-linux-s390x@npm:0.35.6":
+  version: 0.35.6
+  resolution: "@img/sharp-linux-s390x@npm:0.35.6"
+  dependencies:
+    "@img/sharp-libvips-linux-s390x": 1.3.5
+  dependenciesMeta:
+    "@img/sharp-libvips-linux-s390x":
+      optional: true
+  conditions: os=linux & cpu=s390x & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@img/sharp-linux-x64@npm:0.35.6":
+  version: 0.35.6
+  resolution: "@img/sharp-linux-x64@npm:0.35.6"
+  dependencies:
+    "@img/sharp-libvips-linux-x64": 1.3.5
+  dependenciesMeta:
+    "@img/sharp-libvips-linux-x64":
+      optional: true
+  conditions: os=linux & cpu=x64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@img/sharp-linuxmusl-arm64@npm:0.35.6":
+  version: 0.35.6
+  resolution: "@img/sharp-linuxmusl-arm64@npm:0.35.6"
+  dependencies:
+    "@img/sharp-libvips-linuxmusl-arm64": 1.3.5
+  dependenciesMeta:
+    "@img/sharp-libvips-linuxmusl-arm64":
+      optional: true
+  conditions: os=linux & cpu=arm64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@img/sharp-linuxmusl-x64@npm:0.35.6":
+  version: 0.35.6
+  resolution: "@img/sharp-linuxmusl-x64@npm:0.35.6"
+  dependencies:
+    "@img/sharp-libvips-linuxmusl-x64": 1.3.5
+  dependenciesMeta:
+    "@img/sharp-libvips-linuxmusl-x64":
+      optional: true
+  conditions: os=linux & cpu=x64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@img/sharp-wasm32@npm:0.35.6":
+  version: 0.35.6
+  resolution: "@img/sharp-wasm32@npm:0.35.6"
+  dependencies:
+    "@emnapi/runtime": ^1.11.3
+  checksum: 2207dafbbc833426d1932d4cdeb636133a5fc8efa54876808b81b8524c689106569f66aa86adac3ff86c08f85567808797ece643324ea72a6d4c128530f02167
+  languageName: node
+  linkType: hard
+
+"@img/sharp-webcontainers-wasm32@npm:0.35.6":
+  version: 0.35.6
+  resolution: "@img/sharp-webcontainers-wasm32@npm:0.35.6"
+  dependencies:
+    "@img/sharp-wasm32": 0.35.6
+  conditions: cpu=wasm32
+  languageName: node
+  linkType: hard
+
+"@img/sharp-win32-arm64@npm:0.35.6":
+  version: 0.35.6
+  resolution: "@img/sharp-win32-arm64@npm:0.35.6"
+  conditions: os=win32 & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@img/sharp-win32-ia32@npm:0.35.6":
+  version: 0.35.6
+  resolution: "@img/sharp-win32-ia32@npm:0.35.6"
+  conditions: os=win32 & cpu=ia32
+  languageName: node
+  linkType: hard
+
+"@img/sharp-win32-x64@npm:0.35.6":
+  version: 0.35.6
+  resolution: "@img/sharp-win32-x64@npm:0.35.6"
+  conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
 
@@ -2124,6 +2378,49 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@react-native-community/datetimepicker@npm:^8.4.4":
+  version: 8.6.0
+  resolution: "@react-native-community/datetimepicker@npm:8.6.0"
+  dependencies:
+    invariant: ^2.2.4
+  peerDependencies:
+    expo: ">=52.0.0"
+    react: "*"
+    react-native: "*"
+    react-native-windows: "*"
+  peerDependenciesMeta:
+    expo:
+      optional: true
+    react-native-windows:
+      optional: true
+  checksum: e4f0312225b9738d28b075fbfadb0be258ce91610abfd7d5728b06c92113d83de414e9708ae980d605594f037c1e4f68e1078923c34adc42b5c6b712520d65fc
+  languageName: node
+  linkType: hard
+
+"@react-native-community/geolocation@npm:^3.4.0":
+  version: 3.4.0
+  resolution: "@react-native-community/geolocation@npm:3.4.0"
+  peerDependencies:
+    react: "*"
+    react-native: "*"
+  checksum: 4a1a334de5b8345ee5ca9af987718a4cdd0b401b6d024268330c98736eccd0bebf45fd1d4cb396558f429a4670e5b29da0b5b7ebd4e51ca12972d4b08b55d4bc
+  languageName: node
+  linkType: hard
+
+"@react-native-google-signin/google-signin@npm:^17.0.0":
+  version: 17.0.0
+  resolution: "@react-native-google-signin/google-signin@npm:17.0.0"
+  peerDependencies:
+    expo: ">=52.0.40"
+    react: "*"
+    react-native: "*"
+  peerDependenciesMeta:
+    expo:
+      optional: true
+  checksum: 934f946c3b95528f61f63798be8551bc835583c0982435804a3ffd72c539990336d0def5a3e6e29e2dda84186663936a77e59c358f4dde3938567fc601cab115
+  languageName: node
+  linkType: hard
+
 "@react-native/asset-utils@npm:0.88.1":
   version: 0.88.1
   resolution: "@react-native/asset-utils@npm:0.88.1"
@@ -2533,6 +2830,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@socket.io/component-emitter@npm:~3.1.0":
+  version: 3.1.2
+  resolution: "@socket.io/component-emitter@npm:3.1.2"
+  checksum: 89888f00699eb34e3070624eb7b8161fa29f064aeb1389a48f02195d55dd7c52a504e52160016859f6d6dffddd54324623cdd47fd34b3d46f9ed96c18c456edc
+  languageName: node
+  linkType: hard
+
 "@types/babel__core@npm:^7.1.14":
   version: 7.20.5
   resolution: "@types/babel__core@npm:7.20.5"
@@ -2840,9 +3144,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"LinkUp@workspace:.":
+"Vibelo@workspace:.":
   version: 0.0.0-use.local
-  resolution: "LinkUp@workspace:."
+  resolution: "Vibelo@workspace:."
   dependencies:
     "@babel/core": ^7.25.2
     "@babel/preset-env": ^7.25.3
@@ -2851,6 +3155,9 @@ __metadata:
     "@react-native-community/cli": 20.2.0
     "@react-native-community/cli-platform-android": 20.2.0
     "@react-native-community/cli-platform-ios": 20.2.0
+    "@react-native-community/datetimepicker": ^8.4.4
+    "@react-native-community/geolocation": ^3.4.0
+    "@react-native-google-signin/google-signin": ^17.0.0
     "@react-native/babel-preset": 0.88.1
     "@react-native/eslint-config": 0.88.1
     "@react-native/jest-preset": 0.88.1
@@ -2869,13 +3176,19 @@ __metadata:
     prettier: 2.8.8
     react: 19.3.0
     react-native: 0.88.1
+    react-native-agora: ^4.6.4
     react-native-gesture-handler: ^3.5.1
+    react-native-image-picker: ^8.2.0
+    react-native-keychain: ^11.0.0
+    react-native-permissions: ^5.4.2
     react-native-reanimated: ^4.8.1
     react-native-safe-area-context: ^5.11.1
     react-native-screens: ^4.31.0
     react-native-vector-icons: ^10.3.0
     react-native-worklets: ^0.14.1
     react-test-renderer: 19.3.0
+    sharp: ^0.35.6
+    socket.io-client: ^4.8.4
     typescript: ^6.0.3
   languageName: unknown
   linkType: soft
@@ -3352,6 +3665,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"bignumber.js@npm:^9.0.0":
+  version: 9.3.1
+  resolution: "bignumber.js@npm:9.3.1"
+  checksum: 6ab100271a23a75bb8b99a4b1a34a1a94967ac0b9a52a198147607bd91064e72c6f356380d7a09cd687bf50d81ad2ed1a0a8edfaa90369c9003ed8bb2440d7f0
+  languageName: node
+  linkType: hard
+
 "bl@npm:^4.1.0":
   version: 4.1.0
   resolution: "bl@npm:4.1.0"
@@ -3446,6 +3766,16 @@ __metadata:
     base64-js: ^1.3.1
     ieee754: ^1.1.13
   checksum: e2cf8429e1c4c7b8cbd30834ac09bd61da46ce35f5c22a78e6c2f04497d6d25541b16881e30a019c6fd3154150650ccee27a308eff3e26229d788bbdeb08ab84
+  languageName: node
+  linkType: hard
+
+"buffer@npm:^6.0.3":
+  version: 6.0.3
+  resolution: "buffer@npm:6.0.3"
+  dependencies:
+    base64-js: ^1.3.1
+    ieee754: ^1.2.1
+  checksum: 5ad23293d9a731e4318e420025800b42bf0d264004c0286c8cc010af7a270c7a0f6522e84f54b9ad65cbd6db20b8badbfd8d2ebf4f80fa03dab093b89e68c3f9
   languageName: node
   linkType: hard
 
@@ -3879,7 +4209,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"debug@npm:4, debug@npm:^4.1.0, debug@npm:^4.1.1, debug@npm:^4.3.1, debug@npm:^4.3.2, debug@npm:^4.4.0, debug@npm:^4.4.3":
+"debug@npm:4, debug@npm:^4.1.0, debug@npm:^4.1.1, debug@npm:^4.3.1, debug@npm:^4.3.2, debug@npm:^4.4.0, debug@npm:^4.4.3, debug@npm:~4.4.1":
   version: 4.4.3
   resolution: "debug@npm:4.4.3"
   dependencies:
@@ -3976,6 +4306,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"detect-libc@npm:^2.1.2":
+  version: 2.1.2
+  resolution: "detect-libc@npm:2.1.2"
+  checksum: 471740d52365084c4b2ae359e507b863f2b1d79b08a92835ebdf701918e08fc9cfba175b3db28483ca33b155e1311a91d69dc42c6d192b476f41a9e1f094ce6a
+  languageName: node
+  linkType: hard
+
 "detect-newline@npm:^3.0.0":
   version: 3.1.0
   resolution: "detect-newline@npm:3.1.0"
@@ -4058,6 +4395,26 @@ __metadata:
   version: 2.0.3
   resolution: "encodeurl@npm:2.0.3"
   checksum: 61995df1fc6c869ed18f1fafd4f584115488de64f14ec867d764a9973cf1bf0454bb8d0ff1bacac52722cec16da5bfa05a6599aa4ab1dfb757f0669c48ec7e7b
+  languageName: node
+  linkType: hard
+
+"engine.io-client@npm:~6.6.1":
+  version: 6.6.8
+  resolution: "engine.io-client@npm:6.6.8"
+  dependencies:
+    "@socket.io/component-emitter": ~3.1.0
+    debug: ~4.4.1
+    engine.io-parser: ~5.2.1
+    ws: ~8.21.0
+    xmlhttprequest-ssl: ~2.1.1
+  checksum: d75b6082a87b1e44967e33dcf2aa06cf659d75a382553f61bc65d74c994a3be436c7fe8a1ab893d07ea9ee9316db606ed7f76715bb72e09c96a689c371891963
+  languageName: node
+  linkType: hard
+
+"engine.io-parser@npm:~5.2.1":
+  version: 5.2.3
+  resolution: "engine.io-parser@npm:5.2.3"
+  checksum: a76d998b794ce8bbcade833064d949715781fdb9e9cf9b33ecf617d16355ddfd7772f12bb63aaec0f497d63266c6db441129c5aa24c60582270f810c696a6cf8
   languageName: node
   linkType: hard
 
@@ -4567,6 +4924,13 @@ __metadata:
   version: 1.8.1
   resolution: "etag@npm:1.8.1"
   checksum: 571aeb3dbe0f2bbd4e4fadbdb44f325fc75335cd5f6f6b6a091e6a06a9f25ed5392f0863c5442acb0646787446e816f13cbfc6edce5b07658541dff573cab1ff
+  languageName: node
+  linkType: hard
+
+"eventemitter3@npm:^5.0.1":
+  version: 5.0.4
+  resolution: "eventemitter3@npm:5.0.4"
+  checksum: bcbd2c3a9d2553c2289623ede8aab474d5c92bcbf18e5fe76f0e550c2b7801afb5a4351c7f11e8ee2379cca1ee48316aeb98fc3b946b7dd1f47a4c1ee8c4dcf2
   languageName: node
   linkType: hard
 
@@ -5189,7 +5553,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ieee754@npm:^1.1.13":
+"ieee754@npm:^1.1.13, ieee754@npm:^1.2.1":
   version: 1.2.1
   resolution: "ieee754@npm:1.2.1"
   checksum: 5144c0c9815e54ada181d80a0b810221a253562422e7c6c3a60b1901154184f49326ec239d618c416c1c5945a2e197107aee8d986a3dd836b53dffefd99b5e7e
@@ -6208,6 +6572,15 @@ __metadata:
   bin:
     jsesc: bin/jsesc
   checksum: 19c94095ea026725540c0d29da33ab03144f6bcf2d4159e4833d534976e99e0c09c38cefa9a575279a51fc36b31166f8d6d05c9fe2645d5f15851d690b41f17f
+  languageName: node
+  linkType: hard
+
+"json-bigint@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "json-bigint@npm:1.0.0"
+  dependencies:
+    bignumber.js: ^9.0.0
+  checksum: c67bb93ccb3c291e60eb4b62931403e378906aab113ec1c2a8dd0f9a7f065ad6fd9713d627b732abefae2e244ac9ce1721c7a3142b2979532f12b258634ce6f6
   languageName: node
   linkType: hard
 
@@ -7421,6 +7794,21 @@ __metadata:
   languageName: node
   linkType: hard
 
+"react-native-agora@npm:^4.6.4":
+  version: 4.6.4
+  resolution: "react-native-agora@npm:4.6.4"
+  dependencies:
+    buffer: ^6.0.3
+    eventemitter3: ^5.0.1
+    json-bigint: ^1.0.0
+    ts-interface-checker: ^1.0.2
+  peerDependencies:
+    react: "*"
+    react-native: "*"
+  checksum: e1118da388fc3ac594f6fb3fe9762521bc129f15ba83ba5e506e95b4bbeca82f277965bf738bfe1e2b9c908c7bf08a85f463f7198daccddb500319ec0e9a4f30
+  languageName: node
+  linkType: hard
+
 "react-native-gesture-handler@npm:^3.5.1":
   version: 3.5.1
   resolution: "react-native-gesture-handler@npm:3.5.1"
@@ -7434,6 +7822,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"react-native-image-picker@npm:^8.2.0":
+  version: 8.3.1
+  resolution: "react-native-image-picker@npm:8.3.1"
+  peerDependencies:
+    react: "*"
+    react-native: "*"
+  checksum: 149b01f9b38dc4f32c041649ac63c03498ea9178c54f369a958478da53430b98e10f509463e98ecee9ed82673fdfb729b0831ff8209c5ad6e8d7ef9d27a41ca1
+  languageName: node
+  linkType: hard
+
 "react-native-is-edge-to-edge@npm:^1.3.1":
   version: 1.3.1
   resolution: "react-native-is-edge-to-edge@npm:1.3.1"
@@ -7441,6 +7839,30 @@ __metadata:
     react: "*"
     react-native: "*"
   checksum: dc82d54e0bf8f89208a538bb0d14e4891af6efae27ed5b7b21be683a72c38c5219ab9be1ea9bd40aa1c905d481174e649d0b71aeceaa9946e6c707f251568282
+  languageName: node
+  linkType: hard
+
+"react-native-keychain@npm:^11.0.0":
+  version: 11.0.0
+  resolution: "react-native-keychain@npm:11.0.0"
+  peerDependencies:
+    react: ">=19.1.1"
+    react-native: ">=0.82.0"
+  checksum: d4a614e19061871eb3406eaf0d6551425a281c0386644187e9e626d0e7cb4ace3c242883809a1fd8fba6fdf27cb3b0655578c5c1c0b5b28998a5dcb329a747d4
+  languageName: node
+  linkType: hard
+
+"react-native-permissions@npm:^5.4.2":
+  version: 5.7.0
+  resolution: "react-native-permissions@npm:5.7.0"
+  peerDependencies:
+    react: "*"
+    react-native: "*"
+    react-native-windows: "*"
+  peerDependenciesMeta:
+    react-native-windows:
+      optional: true
+  checksum: 2d1f23a651e2a1a04dc5c9cb77a07eb09e8e2c8b9f40331bdbded8bf3b6555f3038e10f7acc73877587963db71a4d1eaeed2dbb201f73008a354518dbbf43ae0
   languageName: node
   linkType: hard
 
@@ -7899,7 +8321,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"semver@npm:^7.1.3, semver@npm:^7.3.5, semver@npm:^7.5.2, semver@npm:^7.5.3, semver@npm:^7.5.4, semver@npm:^7.7.3, semver@npm:^7.7.4":
+"semver@npm:^7.1.3, semver@npm:^7.3.5, semver@npm:^7.5.2, semver@npm:^7.5.3, semver@npm:^7.5.4, semver@npm:^7.7.3, semver@npm:^7.7.4, semver@npm:^7.8.6":
   version: 7.8.6
   resolution: "semver@npm:7.8.6"
   bin:
@@ -8003,6 +8425,96 @@ __metadata:
   version: 2.2.0
   resolution: "sf-symbols-typescript@npm:2.2.0"
   checksum: e380b37afec5dbc9f3aced06c6e82ebe13d1bc25a3d5966fc52bcfa891cb56951dabbe8a98fc4d96ef86b2c556b23cf9686fc17df6c4aa1ec839f92ae280486c
+  languageName: node
+  linkType: hard
+
+"sharp@npm:^0.35.6":
+  version: 0.35.6
+  resolution: "sharp@npm:0.35.6"
+  dependencies:
+    "@img/colour": ^1.1.0
+    "@img/sharp-darwin-arm64": 0.35.6
+    "@img/sharp-darwin-x64": 0.35.6
+    "@img/sharp-freebsd-wasm32": 0.35.6
+    "@img/sharp-libvips-darwin-arm64": 1.3.5
+    "@img/sharp-libvips-darwin-x64": 1.3.5
+    "@img/sharp-libvips-linux-arm": 1.3.5
+    "@img/sharp-libvips-linux-arm64": 1.3.5
+    "@img/sharp-libvips-linux-ppc64": 1.3.5
+    "@img/sharp-libvips-linux-riscv64": 1.3.5
+    "@img/sharp-libvips-linux-s390x": 1.3.5
+    "@img/sharp-libvips-linux-x64": 1.3.5
+    "@img/sharp-libvips-linuxmusl-arm64": 1.3.5
+    "@img/sharp-libvips-linuxmusl-x64": 1.3.5
+    "@img/sharp-linux-arm": 0.35.6
+    "@img/sharp-linux-arm64": 0.35.6
+    "@img/sharp-linux-ppc64": 0.35.6
+    "@img/sharp-linux-riscv64": 0.35.6
+    "@img/sharp-linux-s390x": 0.35.6
+    "@img/sharp-linux-x64": 0.35.6
+    "@img/sharp-linuxmusl-arm64": 0.35.6
+    "@img/sharp-linuxmusl-x64": 0.35.6
+    "@img/sharp-webcontainers-wasm32": 0.35.6
+    "@img/sharp-win32-arm64": 0.35.6
+    "@img/sharp-win32-ia32": 0.35.6
+    "@img/sharp-win32-x64": 0.35.6
+    detect-libc: ^2.1.2
+    semver: ^7.8.6
+  dependenciesMeta:
+    "@img/sharp-darwin-arm64":
+      optional: true
+    "@img/sharp-darwin-x64":
+      optional: true
+    "@img/sharp-freebsd-wasm32":
+      optional: true
+    "@img/sharp-libvips-darwin-arm64":
+      optional: true
+    "@img/sharp-libvips-darwin-x64":
+      optional: true
+    "@img/sharp-libvips-linux-arm":
+      optional: true
+    "@img/sharp-libvips-linux-arm64":
+      optional: true
+    "@img/sharp-libvips-linux-ppc64":
+      optional: true
+    "@img/sharp-libvips-linux-riscv64":
+      optional: true
+    "@img/sharp-libvips-linux-s390x":
+      optional: true
+    "@img/sharp-libvips-linux-x64":
+      optional: true
+    "@img/sharp-libvips-linuxmusl-arm64":
+      optional: true
+    "@img/sharp-libvips-linuxmusl-x64":
+      optional: true
+    "@img/sharp-linux-arm":
+      optional: true
+    "@img/sharp-linux-arm64":
+      optional: true
+    "@img/sharp-linux-ppc64":
+      optional: true
+    "@img/sharp-linux-riscv64":
+      optional: true
+    "@img/sharp-linux-s390x":
+      optional: true
+    "@img/sharp-linux-x64":
+      optional: true
+    "@img/sharp-linuxmusl-arm64":
+      optional: true
+    "@img/sharp-linuxmusl-x64":
+      optional: true
+    "@img/sharp-webcontainers-wasm32":
+      optional: true
+    "@img/sharp-win32-arm64":
+      optional: true
+    "@img/sharp-win32-ia32":
+      optional: true
+    "@img/sharp-win32-x64":
+      optional: true
+  peerDependenciesMeta:
+    "@types/node":
+      optional: true
+  checksum: 914798174d556172aca391a49822c2dd06b9d86fccc485e834d426ae6ae607d9076883cbadfd2f4cb62112313550089d0fc71c8fddb9c2ceaa76bf04d19307db
   languageName: node
   linkType: hard
 
@@ -8115,6 +8627,28 @@ __metadata:
     astral-regex: ^1.0.0
     is-fullwidth-code-point: ^2.0.0
   checksum: 4e82995aa59cef7eb03ef232d73c2239a15efa0ace87a01f3012ebb942e963fbb05d448ce7391efcd52ab9c32724164aba2086f5143e0445c969221dde3b6b1e
+  languageName: node
+  linkType: hard
+
+"socket.io-client@npm:^4.8.4":
+  version: 4.8.4
+  resolution: "socket.io-client@npm:4.8.4"
+  dependencies:
+    "@socket.io/component-emitter": ~3.1.0
+    debug: ~4.4.1
+    engine.io-client: ~6.6.1
+    socket.io-parser: ~4.2.4
+  checksum: 2f248bce7eae61cf514a8dc3b65d67c6240edded0102bf87244bbccb2d57d412fddda07329e97b3a4a50384d149224fb47260f721a7abe1e3c9a6dbdb7ca2e4c
+  languageName: node
+  linkType: hard
+
+"socket.io-parser@npm:~4.2.4":
+  version: 4.2.7
+  resolution: "socket.io-parser@npm:4.2.7"
+  dependencies:
+    "@socket.io/component-emitter": ~3.1.0
+    debug: ~4.4.1
+  checksum: d4b8ce6f3e437d0ea313bffe5343c136ec83bc0070dc15521753a84bb036cc66d290ba58e45e01232f44ee8fd964d1156a50a3e1a22c37e91c6e52eb16412025
   languageName: node
   linkType: hard
 
@@ -8488,6 +9022,20 @@ __metadata:
   peerDependencies:
     typescript: ">=4.8.4"
   checksum: 5b2a2db7aa041d60b040df691ee5e73d534fb4cb3cf4fd6d2c27c584a32836a7ca8272fb23d865e673559ea639fdba35f8623249bf931df22188f0aaef7f0075
+  languageName: node
+  linkType: hard
+
+"ts-interface-checker@npm:^1.0.2":
+  version: 1.0.2
+  resolution: "ts-interface-checker@npm:1.0.2"
+  checksum: 3d96094a92740f3fe17ee69da005e0d077749a6c4ee0031d84f65222e97f06f2ea9f72d483f268c95b32b7054fd9aafc257b85f1135278203f4984c9fd91037e
+  languageName: node
+  linkType: hard
+
+"tslib@npm:^2.4.0":
+  version: 2.9.1
+  resolution: "tslib@npm:2.9.1"
+  checksum: 40f590cef617a6ad220ac521a0dd8b8c48faf1494468c195c792dc212b293260b7606ffd505aa52328a07954304e5c2631eb8f884034db2286a98efd1aa1686f
   languageName: node
   linkType: hard
 
@@ -8954,10 +9502,32 @@ __metadata:
   languageName: node
   linkType: hard
 
+"ws@npm:~8.21.0":
+  version: 8.21.3
+  resolution: "ws@npm:8.21.3"
+  peerDependencies:
+    bufferutil: ^4.0.1
+    utf-8-validate: ">=5.0.2"
+  peerDependenciesMeta:
+    bufferutil:
+      optional: true
+    utf-8-validate:
+      optional: true
+  checksum: 8a28a457a997e0d63b5bc4d35344c342c68038c207013196468c35a80f7220397665739026217e836abc40ea7432483de3fee47a64abdedb4e3d0e3f332dc37b
+  languageName: node
+  linkType: hard
+
 "xml-naming@npm:^0.3.0":
   version: 0.3.1
   resolution: "xml-naming@npm:0.3.1"
   checksum: 19047fc8572c41b42ef100d2f2e7c5a93122921f80d513154ec355163fe1522c6204682f528fd92add07fe13f795b67b4ba0a3f50d6f0f68920a5c0ca48f9a60
+  languageName: node
+  linkType: hard
+
+"xmlhttprequest-ssl@npm:~2.1.1":
+  version: 2.1.2
+  resolution: "xmlhttprequest-ssl@npm:2.1.2"
+  checksum: f8ecb894301dd024804669245888b3d5ceed2dfcdb4fddb0e38d811a07a2e3c227535f29b269eccf92005819457db3f270d2ff98df516abf95cfad1b9759512d
   languageName: node
   linkType: hard
 

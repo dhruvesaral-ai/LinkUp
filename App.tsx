@@ -1,5 +1,5 @@
 /**
- * LinkUp — find friends nearby, chat, voice and video (scaffold).
+ * Vibelo — find friends nearby, chat, voice and video.
  *
  * @format
  */

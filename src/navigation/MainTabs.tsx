@@ -1,5 +1,6 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import React from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 import { CallsScreen } from '../screens/CallsScreen';
 import { ChatsScreen } from '../screens/ChatsScreen';
@@ -11,6 +12,9 @@ import { MainTabParamList } from './types';
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
 export function MainTabs() {
+  const insets = useSafeAreaInsets();
+  const tabBarHeight = 56 + insets.bottom;
+
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -26,6 +30,9 @@ export function MainTabs() {
           backgroundColor: colors.paper3,
           borderTopColor: colors.rule,
           borderTopWidth: 2,
+          height: tabBarHeight,
+          paddingBottom: insets.bottom,
+          paddingTop: 6,
         },
         tabBarIcon: ({ color, size }) => {
           const map: Record<keyof MainTabParamList, string> = {

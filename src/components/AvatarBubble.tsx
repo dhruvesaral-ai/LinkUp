@@ -1,14 +1,16 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { colors, radii, type } from '../theme/tokens';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import { colors, type } from '../theme/tokens';
 
 type Props = {
   name: string;
   size?: number;
+  imageUri?: string;
 };
 
-export function AvatarBubble({ name, size = 48 }: Props) {
+export function AvatarBubble({ name, size = 48, imageUri }: Props) {
   const initial = name.trim().charAt(0).toUpperCase() || '?';
+  const radius = size / 2;
 
   return (
     <View
@@ -17,11 +19,19 @@ export function AvatarBubble({ name, size = 48 }: Props) {
         {
           width: size,
           height: size,
-          borderRadius: size / 2,
+          borderRadius: radius,
         },
       ]}
       accessibilityLabel={`${name} avatar`}>
-      <Text style={[styles.letter, { fontSize: size * 0.42 }]}>{initial}</Text>
+      {imageUri ? (
+        <Image
+          source={{ uri: imageUri }}
+          style={{ width: size, height: size, borderRadius: radius }}
+          accessibilityIgnoresInvertColors
+        />
+      ) : (
+        <Text style={[styles.letter, { fontSize: size * 0.42 }]}>{initial}</Text>
+      )}
     </View>
   );
 }

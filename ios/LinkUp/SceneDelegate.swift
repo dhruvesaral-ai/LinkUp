@@ -2,6 +2,7 @@ import React
 import React_RCTAppDelegate
 import ReactAppDependencyProvider
 import UIKit
+import GoogleSignIn
 
 class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate {
   var window: UIWindow?
@@ -30,7 +31,7 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
     #endif
     
     reactNativeFactory?.startReactNative(
-      withModuleName: "LinkUp",
+      withModuleName: "Vibelo",
       in: window,
       connectionOptions: connectionOptions
     )
@@ -39,6 +40,9 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
   }
 
   func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+    if URLContexts.contains(where: { GIDSignIn.sharedInstance.handle($0.url) }) {
+      return
+    }
     RCTLinkingManager.scene(scene, openURLContexts: URLContexts)
   }
 

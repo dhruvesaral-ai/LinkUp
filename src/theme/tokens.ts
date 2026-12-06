@@ -1,6 +1,6 @@
 /**
- * Hallmark · scope: app screen · genre: playful · theme: Sticker (dealt 3/3) ·
- * sticker: sheet · signature: live friend radar on Discover · v2.0.0
+ * Hallmark · scope: app screen · genre: playful · theme: Sticker (by request) ·
+ * sticker: sheet · signature: three-step onboarding sticker · v2.0.0
  */
 import { Platform } from 'react-native';
 
@@ -13,12 +13,17 @@ export const colors = {
   muted: '#6B6358',
   rule: '#E0D8CC',
   white: '#FEFDFB',
-  accent: '#D92D6B',
-  accentDeep: '#BF245C',
+  /** Vibelo brand maroon */
+  brand: '#600018',
+  brandDeep: '#4A0012',
+  accent: '#600018',
+  accentDeep: '#4A0012',
   accent2: '#B8E85A',
-  slot: '#F5E8EE',
+  /** Nearby card background for women */
+  pink: '#D92D6B',
+  slot: '#F5E8EC',
   accentInk: '#FEFDFB',
-  focus: '#D92D6B',
+  focus: '#600018',
 } as const;
 
 export const radii = {

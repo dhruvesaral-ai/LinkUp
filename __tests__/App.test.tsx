@@ -9,7 +9,7 @@ jest.mock('../src/navigation/RootNavigator', () => {
   const ReactMock = require('react');
   const { Text } = require('react-native');
   return {
-    RootNavigator: () => ReactMock.createElement(Text, null, 'LinkUp'),
+    RootNavigator: () => ReactMock.createElement(Text, null, 'Vibelo'),
   };
 });
 

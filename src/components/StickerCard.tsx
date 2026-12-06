@@ -10,7 +10,7 @@ import { colors, motion, radii, shadow, space } from '../theme/tokens';
 type Props = PropsWithChildren<{
   onPress?: () => void;
   tilt?: number;
-  fill?: 'paper' | 'accent' | 'lime' | 'ink';
+  fill?: 'paper' | 'accent' | 'lime' | 'ink' | 'pink';
   style?: ViewStyle;
   accessibilityLabel?: string;
 }>;
@@ -20,6 +20,7 @@ const fillMap = {
   accent: colors.accent,
   lime: colors.accent2,
   ink: colors.ink,
+  pink: colors.pink,
 } as const;
 
 export function StickerCard({

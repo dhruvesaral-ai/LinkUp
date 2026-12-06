@@ -1,175 +1,100 @@
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import React from 'react';
-import {
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import Feather from 'react-native-vector-icons/Feather';
-import { AvatarBubble } from '../components/AvatarBubble';
+import React, { useCallback, useState } from 'react';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { voiceCallService, type Call } from '../services/voice-call.service';
+import { PrimaryButton } from '../components/PrimaryButton';
+import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { StickerCard } from '../components/StickerCard';
-import { CALL_LOG } from '../data/mock';
-import { RootStackParamList } from '../navigation/types';
+import type { RootStackParamList } from '../navigation/types';
 import { colors, space, type } from '../theme/tokens';
 
-type Nav = NativeStackNavigationProp<RootStackParamList>;
-
 export function CallsScreen() {
-  const navigation = useNavigation<Nav>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const [calls, setCalls] = useState<Call[]>([]);
+  const [error, setError] = useState<string>();
+  const [loading, setLoading] = useState(true);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      let pending = false;
+      const load = async () => {
+        if (pending) return;
+        pending = true;
+        try {
+          const result = await voiceCallService.listIncoming();
+          if (active) {
+            setCalls(result.calls);
+            setError(undefined);
+          }
+        } catch (cause) {
+          if (active)
+            setError(
+              cause instanceof Error ? cause.message : 'Could not load calls.',
+            );
+        } finally {
+          pending = false;
+          if (active) setLoading(false);
+        }
+      };
+      void load();
+      const timer = setInterval(() => {
+        void load();
+      }, 2500);
+      return () => {
+        active = false;
+        clearInterval(timer);
+      };
+    }, []),
+  );
 
   return (
-    <View style={styles.screen}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Calls</Text>
-        <Text style={styles.sub}>Voice and video from your threads.</Text>
-      </View>
-
+    <ScreenSafeArea style={styles.screen}>
       <FlatList
-        data={CALL_LOG}
+        data={calls}
         keyExtractor={item => item.id}
         contentContainerStyle={styles.list}
+        ListHeaderComponent={
+          <View>
+            <Text style={styles.title}>Incoming calls</Text>
+            {error ? (
+              <Text accessibilityRole="alert" style={styles.body}>
+                {error}
+              </Text>
+            ) : null}
+          </View>
+        }
         ListEmptyComponent={
-          <StickerCard style={styles.empty}>
-            <Text style={styles.emptyTitle}>No calls yet</Text>
-            <Text style={styles.emptyBody}>
-              Start from a chat when you are ready to talk live.
-            </Text>
-          </StickerCard>
+          <Text style={styles.body}>
+            {loading ? 'Checking for calls…' : 'No incoming calls.'}
+          </Text>
         }
         renderItem={({ item }) => (
           <StickerCard>
-            <View style={styles.row}>
-              <AvatarBubble name={item.peerName} />
-              <View style={styles.meta}>
-                <Text style={styles.name}>{item.peerName}</Text>
-                <Text style={styles.when}>{item.when}</Text>
-                <Text style={styles.kind}>
-                  {item.kind === 'video' ? 'Video' : 'Voice'}, {item.direction}
-                </Text>
-              </View>
-              <View style={styles.actions}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Voice call ${item.peerName}`}
-                  onPress={() =>
-                    navigation.navigate('VoiceCall', {
-                      peerId: item.peerId,
-                      peerName: item.peerName,
-                    })
-                  }
-                  style={({ pressed }) => [
-                    styles.iconHit,
-                    pressed && styles.pressedHit,
-                  ]}>
-                  <Feather name="phone" size={22} color={colors.ink} />
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Video call ${item.peerName}`}
-                  onPress={() =>
-                    navigation.navigate('VideoCall', {
-                      peerId: item.peerId,
-                      peerName: item.peerName,
-                    })
-                  }
-                  style={({ pressed }) => [
-                    styles.iconHit,
-                    pressed && styles.pressedHit,
-                  ]}>
-                  <Feather name="video" size={22} color={colors.ink} />
-                </Pressable>
-              </View>
-            </View>
+            <Text style={styles.body}>
+              {item.caller?.displayName ?? 'Vibelo user'}
+            </Text>
+            <PrimaryButton
+              label="Open invite"
+              onPress={() =>
+                navigation.navigate('VoiceCall', {
+                  callId: item.id,
+                  peerName: item.caller?.displayName ?? 'Vibelo user',
+                })
+              }
+            />
           </StickerCard>
         )}
       />
-    </View>
+    </ScreenSafeArea>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.paper,
-  },
-  header: {
-    padding: space.lg,
-    gap: space.xs,
-  },
-  title: {
-    fontFamily: type.display,
-    fontSize: 28,
-    color: colors.ink,
-  },
-  sub: {
-    fontFamily: type.body,
-    fontSize: 15,
-    color: colors.muted,
-  },
-  list: {
-    paddingHorizontal: space.lg,
-    gap: space.md,
-    paddingBottom: space.xl,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-  },
-  meta: {
-    flex: 1,
-    minWidth: 0,
-  },
-  name: {
-    fontFamily: type.body,
-    fontSize: 17,
-    fontWeight: '700',
-    color: colors.ink,
-  },
-  when: {
-    fontFamily: type.body,
-    fontSize: 13,
-    color: colors.muted,
-    marginTop: 2,
-  },
-  kind: {
-    fontFamily: type.body,
-    fontSize: 14,
-    color: colors.ink2,
-    marginTop: 2,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: space.sm,
-  },
-  iconHit: {
-    minWidth: 44,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 22,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    backgroundColor: colors.paper3,
-  },
-  pressedHit: {
-    opacity: 0.85,
-  },
-  empty: {
-    marginTop: space.md,
-  },
-  emptyTitle: {
-    fontFamily: type.display,
-    fontSize: 20,
-    color: colors.ink,
-    marginBottom: space.xs,
-  },
-  emptyBody: {
-    fontFamily: type.body,
-    fontSize: 15,
-    color: colors.ink2,
-  },
+  screen: { backgroundColor: colors.paper },
+  list: { padding: space.lg, gap: space.md },
+  title: { fontFamily: type.display, fontSize: 28, color: colors.ink },
+  body: { fontFamily: type.body, fontSize: 16, color: colors.ink2 },
 });

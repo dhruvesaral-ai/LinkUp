@@ -1,6 +1,6 @@
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import React from 'react';
+import React, {useCallback, useRef, useState} from 'react';
 import {
   FlatList,
   Pressable,
@@ -9,8 +9,9 @@ import {
   View,
 } from 'react-native';
 import { AvatarBubble } from '../components/AvatarBubble';
+import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { StickerCard } from '../components/StickerCard';
-import { CHAT_PREVIEWS } from '../data/mock';
+import { chatService } from '../services/chat.service';
 import { RootStackParamList } from '../navigation/types';
 import { colors, space, type } from '../theme/tokens';
 
@@ -23,24 +24,51 @@ function formatTime(iso: string) {
 
 export function ChatsScreen() {
   const navigation = useNavigation<Nav>();
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof chatService.listConversations>>['conversations']>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [error, setError] = useState<string>();
+  const [loading, setLoading] = useState(false);
+  const generation = useRef(0);
+  const load = useCallback(async (before?: string) => {
+    const current = ++generation.current;
+    setLoading(true);
+    try {
+      const result = await chatService.listConversations(before);
+      if (generation.current !== current) return;
+      setRows(previous => before
+        ? [...previous, ...result.conversations.filter(item => !previous.some(row => row.id === item.id))]
+        : result.conversations);
+      setCursor(result.nextCursor);
+      setError(undefined);
+    } catch (cause) {
+      if (generation.current === current) setError(cause instanceof Error ? cause.message : 'Could not load chats.');
+    } finally {
+      if (generation.current === current) setLoading(false);
+    }
+  }, []);
+  useFocusEffect(useCallback(() => {
+    void load();
+    const close = chatService.openSocket(() => { void load(); }, () => { void load(); });
+    return () => { generation.current++; close(); };
+  }, [load]));
 
   return (
-    <View style={styles.screen}>
+    <ScreenSafeArea style={styles.screen}>
       <View style={styles.header}>
         <Text style={styles.title}>Chats</Text>
-        <Text style={styles.sub}>Threads with people you waved at.</Text>
+        {error ? <Text accessibilityRole="alert" style={styles.sub}>{error}</Text> : null}
       </View>
 
-      {CHAT_PREVIEWS.length === 0 ? (
-        <StickerCard style={styles.empty}>
-          <Text style={styles.emptyTitle}>No chats yet</Text>
-          <Text style={styles.emptyBody}>
-            Send a wave on Nearby to open a thread here.
-          </Text>
-        </StickerCard>
-      ) : (
         <FlatList
-          data={CHAT_PREVIEWS}
+          style={styles.listFlex}
+          data={rows}
+          refreshing={loading}
+          onRefresh={() => { void load(); }}
+          onEndReached={() => { if (cursor && !loading) void load(cursor); }}
+          ListEmptyComponent={!loading && !error ? <StickerCard style={styles.empty}>
+            <Text style={styles.emptyTitle}>No chats yet</Text>
+            <Text style={styles.emptyBody}>Open a thread from Discover.</Text>
+          </StickerCard> : undefined}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
           renderItem={({ item }) => (
@@ -49,41 +77,45 @@ export function ChatsScreen() {
               onPress={() =>
                 navigation.navigate('ChatThread', {
                   chatId: item.id,
-                  peerName: item.peerName,
+                  peerId: item.peer.id,
+                  peerName: item.peer.displayName ?? 'Vibelo user',
+                  creatorId: item.kind === 'CREATOR' ? item.secondUserId : undefined,
+                  peerIsCreator: item.kind === 'CREATOR' && item.peer.id === item.secondUserId,
                 })
               }
               style={({ pressed }) => [pressed && styles.pressedRow]}>
               <StickerCard>
                 <View style={styles.row}>
-                  <AvatarBubble name={item.peerName} />
+                  <AvatarBubble
+                    name={item.peer.displayName ?? '?'}
+                    imageUri={item.peer.avatarUrl ?? undefined}
+                  />
                   <View style={styles.meta}>
-                    <Text style={styles.name}>{item.peerName}</Text>
+                    <Text style={styles.name}>
+                      {item.peer.displayName ?? 'Vibelo user'}
+                    </Text>
                     <Text style={styles.preview} numberOfLines={1}>
-                      {item.lastMessage}
+                      {item.lastMessage?.text ?? 'No messages yet'}
                     </Text>
                   </View>
                   <View style={styles.trailing}>
                     <Text style={styles.time}>{formatTime(item.updatedAt)}</Text>
-                    {item.unread > 0 ? (
-                      <View style={styles.badge}>
-                        <Text style={styles.badgeText}>{item.unread}</Text>
-                      </View>
-                    ) : null}
                   </View>
                 </View>
               </StickerCard>
             </Pressable>
           )}
         />
-      )}
-    </View>
+    </ScreenSafeArea>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
-    flex: 1,
     backgroundColor: colors.paper,
+  },
+  listFlex: {
+    flex: 1,
   },
   header: {
     padding: space.lg,

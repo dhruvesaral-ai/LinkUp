@@ -24,6 +24,10 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   removeItem: jest.fn(async () => undefined),
 }));
 
+jest.mock('react-native-keychain', () => ({
+  getGenericPassword: jest.fn(async () => false),
+}));
+
 jest.mock('react-native-reanimated', () => {
   const Reanimated = require('react-native-reanimated/mock');
   Reanimated.default.call = () => {};

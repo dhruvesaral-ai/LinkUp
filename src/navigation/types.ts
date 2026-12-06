@@ -1,8 +1,14 @@
 export type RootStackParamList = {
   Onboarding: undefined;
   Main: undefined;
-  ChatThread: { chatId: string; peerName: string };
-  VoiceCall: { peerId: string; peerName: string };
+  ChatThread: {
+    chatId: string;
+    peerId: string;
+    peerName: string;
+    creatorId?: string;
+    peerIsCreator?: boolean;
+  };
+  VoiceCall: { callId: string; peerName: string };
   VideoCall: { peerId: string; peerName: string };
 };
 

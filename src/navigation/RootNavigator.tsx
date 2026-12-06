@@ -1,10 +1,11 @@
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet } from 'react-native';
+import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { useProfileContext } from '../context/ProfileContext';
 import { ChatThreadScreen } from '../screens/ChatThreadScreen';
-import { OnboardingScreen } from '../screens/OnboardingScreen';
+import { OnboardingNavigator } from './OnboardingNavigator';
 import { VideoCallScreen } from '../screens/VideoCallScreen';
 import { VoiceCallScreen } from '../screens/VoiceCallScreen';
 import { colors } from '../theme/tokens';
@@ -14,13 +15,13 @@ import { RootStackParamList } from './types';
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function RootNavigator() {
-  const { profile, loading, saveProfile } = useProfileContext();
+  const { profile, loading } = useProfileContext();
 
   if (loading) {
     return (
-      <View style={styles.boot}>
+      <ScreenSafeArea edges={['top', 'bottom', 'left', 'right']} style={styles.boot}>
         <ActivityIndicator size="large" color={colors.accent} />
-      </View>
+      </ScreenSafeArea>
     );
   }
 
@@ -30,15 +31,7 @@ export function RootNavigator() {
         key={profile ? 'signed-in' : 'signed-out'}
         screenOptions={{ headerShown: false }}>
         {!profile ? (
-          <Stack.Screen name="Onboarding">
-            {() => (
-              <OnboardingScreen
-                onComplete={async p => {
-                  await saveProfile(p);
-                }}
-              />
-            )}
-          </Stack.Screen>
+          <Stack.Screen name="Onboarding" component={OnboardingNavigator} />
         ) : (
           <Stack.Screen name="Main" component={MainTabs} />
         )}
@@ -60,7 +53,6 @@ export function RootNavigator() {
 
 const styles = StyleSheet.create({
   boot: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.paper,

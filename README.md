@@ -1,28 +1,40 @@
 This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
 
-# LinkUp
+# Vibelo
 
-Social scaffold: find people nearby, wave to connect, chat, and open voice or video call screens. Profile and wave history persist with **Async Storage**. UI follows Hallmark **Sticker** tokens in `src/theme/tokens.ts`.
+Social app for discovering people, chatting, and one-to-one voice calls. Brand assets live in `assets/brand/`. UI follows Hallmark **Sticker** tokens in `src/theme/tokens.ts`.
 
 ## Libraries
 
 | Package | Role |
 | --- | --- |
 | `@react-navigation/*` | Tabs + stack (chat & call flows) |
-| `@react-native-async-storage/async-storage` | Local profile & waves |
+| `@react-native-async-storage/async-storage` | Device-only profile location and photo |
+| `react-native-keychain` | Secure backend session storage |
+| `@react-native-google-signin/google-signin` | Google ID tokens for the backend |
+| `react-native-agora` and `socket.io-client` | Voice audio and live text messages |
 | `react-native-vector-icons` | Tab and action icons (Feather) |
 | `react-native-reanimated` + `react-native-gesture-handler` | List reveals, call pulse |
 | `react-native-worklets` | Reanimated peer |
 
 ## App map
 
-- **Onboarding** — display name and vibe tag saved to Async Storage  
-- **Discover** — mock nearby list, send wave, open chat  
-- **Chats** — thread list and composer (mock messages)  
-- **Calls** — log + voice/video shells (wire WebRTC or your SDK)  
-- **Profile** — reset local profile  
+- **Onboarding** — Google sign-in, backend account creation, and profile completion
+- **Discover** — backend profiles and active creators
+- **Chats** — direct messages, creator-pass checks, and catalog pricing
+- **Calls** — incoming voice invites and Agora audio
+- **Profile** — creator mode, tagline, and sign-out
 
-Voice/video screens are UI shells; plug in Agora, Twilio, or WebRTC when you have a backend.
+## Backend setup
+
+Frontend API calls live in `src/services`. Endpoint classes share the HTTP methods in `api-method.ts`, and protected calls use the session managed by `auth.service.ts`.
+
+- Start `vibelo-backend` with PostgreSQL and apply its migrations. The API reference is at `/docs`.
+- Set `GOOGLE_WEB_CLIENT_ID` in the backend. Register the Android OAuth client with application ID `com.vibelo` and the build's signing SHA-1. For iOS, set `GOOGLE_IOS_CLIENT_ID` in the backend and `GOOGLE_IOS_REVERSED_CLIENT_ID` as an Xcode build setting. Use the same iOS bundle ID in Google Cloud and Xcode.
+- The Android emulator uses `http://10.0.2.2:3000` and the iOS simulator uses `http://127.0.0.1:3000` by default. Set the HTTPS backend origin in `src/services/config.ts` for physical devices or release builds.
+- Rebuild the app after installing its native dependencies. For voice, set the Agora App ID and certificate in the backend. Grant microphone access and open the Calls tab on the invited creator's device.
+
+Checkout, photo uploads, video calls, and creator payouts need their own backend APIs.
 
 # Getting Started
 

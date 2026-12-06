@@ -2,6 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { PrimaryButton } from '../components/PrimaryButton';
+import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { RootStackParamList } from '../navigation/types';
 import { colors, radii, space, type } from '../theme/tokens';
 
@@ -11,7 +12,7 @@ export function VideoCallScreen({ navigation, route }: Props) {
   const { peerName } = route.params;
 
   return (
-    <View style={styles.screen}>
+    <ScreenSafeArea edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
       <View style={styles.remote}>
         <Text style={styles.placeholder}>Remote video</Text>
         <Text style={styles.peer}>{peerName}</Text>
@@ -23,13 +24,12 @@ export function VideoCallScreen({ navigation, route }: Props) {
         <Text style={styles.status}>Video call · preview</Text>
         <PrimaryButton label="Leave" onPress={() => navigation.goBack()} />
       </View>
-    </View>
+    </ScreenSafeArea>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
-    flex: 1,
     backgroundColor: colors.ink,
   },
   remote: {

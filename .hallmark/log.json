@@ -1,5 +1,15 @@
 [
   {
+    "prompt": "onboarding: Google sign-in, gender, nickname dob profile photo",
+    "scope": "app",
+    "shape": "onboarding stack",
+    "theme": "sticker",
+    "genre": "playful",
+    "signature": "continue with Google on welcome, sticker gender tiles, profile photo slot",
+    "sections": ["welcome", "gender", "profile"],
+    "entry": "2026-12-06-onboarding-flow"
+  },
+  {
     "prompt": "finding friends chat call video call social app",
     "scope": "app",
     "shape": "app screen",
