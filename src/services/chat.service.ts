@@ -35,10 +35,10 @@ export class ChatService {
     }>(`/api/chats${query}`);
   }
 
-  openChat(peerId: string, kind: Conversation['kind']) {
+  openChat(peerId: string, kind?: Conversation['kind']) {
     return authService.http.post<{ conversation: Conversation }>('/api/chats', {
       peerId,
-      kind,
+      ...(kind ? { kind } : {}),
     });
   }
 

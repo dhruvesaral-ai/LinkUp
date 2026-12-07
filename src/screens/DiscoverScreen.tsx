@@ -42,15 +42,22 @@ export function DiscoverScreen() {
 
   const openThread = async (person: Person) => {
     setOpening(person.id);
-    const creatorId = person.creatorProfile?.isActive ? person.id : undefined;
     try {
-      const {conversation} = await chatService.openChat(person.id, creatorId ? 'CREATOR' : 'DIRECT');
+      const { conversation } = await chatService.openChat(person.id);
+      const isCreatorThread =
+        conversation.kind === 'CREATOR' && person.id === conversation.secondUserId;
       navigation.navigate('ChatThread', {
-        chatId: conversation.id, peerId: person.id, peerName: person.displayName ?? 'Vibelo user',
-        creatorId, peerIsCreator: Boolean(creatorId),
+        chatId: conversation.id,
+        peerId: person.id,
+        peerName: person.displayName ?? 'Vibelo user',
+        creatorId: isCreatorThread ? conversation.secondUserId : undefined,
+        peerIsCreator: isCreatorThread,
       });
     } catch (cause) {
-      Alert.alert('Could not open chat', cause instanceof Error ? cause.message : undefined);
+      Alert.alert(
+        'Could not open chat',
+        cause instanceof Error ? cause.message : undefined,
+      );
     } finally {
       setOpening(undefined);
     }
@@ -60,23 +67,25 @@ export function DiscoverScreen() {
     <View style={styles.headerBlock}>
       <View style={styles.hero}>
         <Text style={styles.title}>Discover</Text>
-        <Text style={styles.sub}>
-          Find people to chat with, or open a paid chat with a creator.
-        </Text>
+        <Text style={styles.sub}>Find people on Vibelo to chat with.</Text>
         <StickerCard fill="ink" tilt={2} style={styles.radar}>
           <View style={styles.radarRow}>
             <Feather name="radio" size={28} color={colors.accent2} />
             <View style={styles.radarCopy}>
               <Text style={styles.radarHead}>People on Vibelo</Text>
               <Text style={styles.radarBody}>
-                {people.filter(person => person.creatorProfile?.isActive).length} active creators
+                {people.length} {people.length === 1 ? 'person' : 'people'} nearby
               </Text>
             </View>
           </View>
         </StickerCard>
       </View>
 
-      {error ? <Text accessibilityRole="alert" style={styles.sub}>{error}</Text> : null}
+      {error ? (
+        <Text accessibilityRole="alert" style={styles.sub}>
+          {error}
+        </Text>
+      ) : null}
     </View>
   );
 
@@ -87,8 +96,14 @@ export function DiscoverScreen() {
         data={people}
         keyExtractor={item => item.id}
         refreshing={loading}
-        onRefresh={() => { void refresh(); }}
-        ListEmptyComponent={!loading && !error ? <Text style={styles.sub}>No other profiles yet.</Text> : undefined}
+        onRefresh={() => {
+          void refresh();
+        }}
+        ListEmptyComponent={
+          !loading && !error ? (
+            <Text style={styles.sub}>No other profiles yet.</Text>
+          ) : undefined
+        }
         ListHeaderComponent={listHeader}
         contentContainerStyle={styles.list}
         renderItem={({ item, index }) => {
@@ -99,16 +114,29 @@ export function DiscoverScreen() {
 
           return (
             <CardWrap entering={enter}>
-              <StickerCard fill={item.creatorProfile?.isActive ? 'lime' : 'paper'}>
+              <StickerCard fill="paper">
                 <View style={styles.radarRow}>
-                  <AvatarBubble name={item.displayName ?? '?'} imageUri={item.avatarUrl ?? undefined} />
+                  <AvatarBubble
+                    name={item.displayName ?? '?'}
+                    imageUri={item.avatarUrl ?? undefined}
+                  />
                   <View style={styles.radarCopy}>
-                    <Text style={styles.sectionTitle}>{item.displayName ?? 'Vibelo user'}</Text>
-                    {item.creatorProfile?.isActive ? <Text style={styles.sub}>{item.creatorProfile.tagline || 'Creator'}</Text> : null}
+                    <Text style={styles.sectionTitle}>
+                      {item.displayName ?? 'Vibelo user'}
+                    </Text>
+                    {item.vibe ? (
+                      <Text style={styles.sub}>{item.vibe}</Text>
+                    ) : null}
                   </View>
                 </View>
-                <PrimaryButton label={item.creatorProfile?.isActive ? 'Creator chat' : 'Chat'}
-                  loading={opening === item.id} disabled={opening !== undefined} onPress={() => { void openThread(item); }} />
+                <PrimaryButton
+                  label="Chat"
+                  loading={opening === item.id}
+                  disabled={opening !== undefined}
+                  onPress={() => {
+                    void openThread(item);
+                  }}
+                />
               </StickerCard>
             </CardWrap>
           );

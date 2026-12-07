@@ -5,6 +5,7 @@ import { ActivityIndicator, StyleSheet } from 'react-native';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { useProfileContext } from '../context/ProfileContext';
 import { ChatThreadScreen } from '../screens/ChatThreadScreen';
+import { CreatorPayoutScreen } from '../screens/CreatorPayoutScreen';
 import { OnboardingNavigator } from './OnboardingNavigator';
 import { VideoCallScreen } from '../screens/VideoCallScreen';
 import { VoiceCallScreen } from '../screens/VoiceCallScreen';
@@ -36,6 +37,7 @@ export function RootNavigator() {
           <Stack.Screen name="Main" component={MainTabs} />
         )}
         <Stack.Screen name="ChatThread" component={ChatThreadScreen} />
+        <Stack.Screen name="CreatorPayout" component={CreatorPayoutScreen} />
         <Stack.Screen
           name="VoiceCall"
           component={VoiceCallScreen}

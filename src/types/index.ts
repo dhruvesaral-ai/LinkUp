@@ -16,9 +16,9 @@ export type OnboardingDraft = {
   avatarUri?: string;
 };
 
-export type CreatorBankDetails = {
+export type CreatorBankSummary = {
   accountHolderName: string;
-  accountNumber: string;
+  accountNumberMasked: string;
   ifsc: string;
   bankName?: string;
 };
@@ -32,45 +32,10 @@ export type UserProfile = {
   location?: UserLocation;
   createdAt: string;
   creatorActive?: boolean;
-  creatorTagline?: string;
-  creatorBank?: CreatorBankDetails;
+  creatorUpiId?: string;
+  creatorBank?: CreatorBankSummary;
   /** Lifetime creator earnings (INR, stub). */
   creatorEarningsInr?: number;
-};
-
-export type CreatorListing = {
-  id: string;
-  name: string;
-  dateOfBirth: string;
-  gender: Gender;
-  avatarUri: string;
-  tagline: string;
-  hourlyChatInr: number;
-  vibe?: string;
-};
-
-export type NearbyPerson = {
-  id: string;
-  name: string;
-  dateOfBirth: string;
-  gender: Gender;
-  avatarUri: string;
-  vibe: string;
-  distanceLabel: string;
-  mutualInterest: string;
-  creatorActive?: boolean;
-  creatorTagline?: string;
-};
-
-export type ChatPreview = {
-  id: string;
-  peerId: string;
-  peerName: string;
-  peerAvatarUri?: string;
-  peerDateOfBirth?: string;
-  lastMessage: string;
-  updatedAt: string;
-  unread: number;
 };
 
 export type ChatMessage = {
@@ -80,15 +45,4 @@ export type ChatMessage = {
   kind: 'text' | 'image';
   body?: string;
   imageUri?: string;
-};
-
-export type CallLogItem = {
-  id: string;
-  peerId: string;
-  peerName: string;
-  peerAvatarUri?: string;
-  peerDateOfBirth?: string;
-  kind: 'voice' | 'video';
-  direction: 'incoming' | 'outgoing' | 'missed';
-  when: string;
 };

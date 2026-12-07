@@ -1,6 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
-import { accountService, type Account } from '../services/account.service';
+import {
+  accountService,
+  type Account,
+  type UpdateCreatorPayload,
+} from '../services/account.service';
 import { authService } from '../services/auth.service';
 import type { Gender, UserProfile } from '../types';
 import { STORAGE_KEYS } from '../storage/keys';
@@ -95,25 +99,25 @@ export function useProfile() {
     setAccount(user);
   }, []);
 
+  const updateCreator = useCallback(
+    async (payload: UpdateCreatorPayload) => {
+      if (!account) return;
+      const { creatorProfile } = await accountService.updateCreator(payload);
+      setAccount(current =>
+        current?.id === account.id ? { ...current, creatorProfile } : current,
+      );
+    },
+    [account],
+  );
+
   const updateProfile = useCallback(
     async (patch: Partial<UserProfile>) => {
       if (!account) return;
-      if (
-        patch.creatorActive !== undefined ||
-        patch.creatorTagline !== undefined
-      ) {
-        const { creatorProfile } = await accountService.updateCreator({
-          isActive:
-            patch.creatorActive ?? account.creatorProfile?.isActive ?? false,
-          tagline:
-            patch.creatorTagline ?? account.creatorProfile?.tagline ?? null,
-        });
-        setAccount(current =>
-          current?.id === account.id ? { ...current, creatorProfile } : current,
-        );
+      if (patch.creatorActive !== undefined) {
+        await updateCreator({ isActive: patch.creatorActive });
       }
     },
-    [account],
+    [account, updateCreator],
   );
 
   const profile: UserProfile | null =
@@ -130,7 +134,18 @@ export function useProfile() {
           location: local.location,
           createdAt: account.createdAt,
           creatorActive: account.creatorProfile?.isActive,
-          creatorTagline: account.creatorProfile?.tagline ?? undefined,
+          creatorUpiId: account.creatorProfile?.upiId ?? undefined,
+          creatorBank: account.creatorProfile?.bankDetails
+            ? {
+                accountHolderName:
+                  account.creatorProfile.bankDetails.accountHolderName,
+                accountNumberMasked:
+                  account.creatorProfile.bankDetails.accountNumberMasked,
+                ifsc: account.creatorProfile.bankDetails.ifsc,
+                bankName:
+                  account.creatorProfile.bankDetails.bankName ?? undefined,
+              }
+            : undefined,
         }
       : null;
 
@@ -142,6 +157,7 @@ export function useProfile() {
     refresh,
     acceptAccount,
     saveProfile,
+    updateCreator,
     updateProfile,
     clearProfile,
   };

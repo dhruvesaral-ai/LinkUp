@@ -1,30 +1,23 @@
-import React, { useEffect, useState } from 'react';
-import {
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import React, { useState } from 'react';
+import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { AvatarBubble } from '../components/AvatarBubble';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { StickerCard } from '../components/StickerCard';
 import { useProfileContext } from '../context/ProfileContext';
-import { colors, radii, space, type } from '../theme/tokens';
+import type { RootStackParamList } from '../navigation/types';
+import { colors, space, type } from '../theme/tokens';
 import { formatNameWithAge } from '../utils/formatPerson';
 import { formatDisplayDate } from '../utils/profileMedia';
 
 export function ProfileScreen() {
-  const { profile, clearProfile, updateProfile } = useProfileContext();
-  const [tagline, setTagline] = useState(profile?.creatorTagline ?? '');
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { profile, clearProfile, updateCreator } = useProfileContext();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-
-  useEffect(() => {
-    setTagline(profile?.creatorTagline ?? '');
-  }, [profile?.creatorTagline]);
 
   if (!profile) {
     return (
@@ -37,15 +30,27 @@ export function ProfileScreen() {
     );
   }
 
-  const saveCreator = async (next: boolean) => {
+  const toggleCreator = async (next: boolean) => {
+    if (next) {
+      navigation.navigate('CreatorPayout');
+      return;
+    }
     setBusy(true);
     setError(undefined);
     try {
-      await updateProfile({creatorActive: next, creatorTagline: tagline.trim()});
+      await updateCreator({ isActive: false });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not update creator mode.');
-    } finally { setBusy(false); }
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : 'Could not update creator mode.',
+      );
+    } finally {
+      setBusy(false);
+    }
   };
+
+  const hasPayout = Boolean(profile.creatorUpiId || profile.creatorBank);
 
   return (
     <ScreenSafeArea style={styles.screen}>
@@ -77,42 +82,59 @@ export function ProfileScreen() {
         </StickerCard>
 
         <StickerCard fill="lime" tilt={1} style={styles.creatorCard}>
-          <Text style={styles.creatorTitle}>Creator profile</Text>
+          <Text style={styles.creatorTitle}>Earn money from Vibelo</Text>
           <Text style={styles.creatorLead}>
-            Turn on creator mode to appear as a creator on Discover.
+            Get paid to talk. Activate your creator account to receive payouts
+            directly to your UPI ID or bank account.
           </Text>
-          {error ? <Text accessibilityRole="alert" style={styles.body}>{error}</Text> : null}
-
-          <Text style={styles.fieldLabel}>creator tagline</Text>
-          <TextInput
-            style={styles.input}
-            value={tagline}
-            onChangeText={setTagline}
-            placeholder="what you offer in paid chat"
-            placeholderTextColor={colors.muted}
-            maxLength={80}
-          />
-
-          <PrimaryButton label="Save tagline" disabled={busy}
-            onPress={() => { void saveCreator(Boolean(profile.creatorActive)); }} />
+          {error ? (
+            <Text accessibilityRole="alert" style={styles.body}>
+              {error}
+            </Text>
+          ) : null}
 
           <View style={styles.switchRow}>
             <View style={styles.switchCopy}>
-              <Text style={styles.switchLabel}>List me on home</Text>
+              <Text style={styles.switchLabel}>Activate creator account</Text>
               <Text style={styles.switchHint}>
-                {profile.creatorActive ? 'Your creator card is visible on Discover' : 'Creator mode is off'}
+                {profile.creatorActive
+                  ? 'Creator mode is active'
+                  : 'Off · add bank or UPI details to activate'}
               </Text>
             </View>
             <Switch
-              accessibilityLabel="Creator mode"
+              accessibilityLabel="Activate creator account"
               value={!!profile.creatorActive}
               disabled={busy}
-              onValueChange={next => { void saveCreator(next); }}
+              onValueChange={next => {
+                void toggleCreator(next);
+              }}
               trackColor={{ false: colors.rule, true: colors.accent }}
               thumbColor={colors.paper3}
             />
           </View>
 
+          {hasPayout ? (
+            <View style={styles.payoutSummary}>
+              {profile.creatorUpiId ? (
+                <Text style={styles.payoutLine}>
+                  UPI: {profile.creatorUpiId}
+                </Text>
+              ) : null}
+              {profile.creatorBank ? (
+                <Text style={styles.payoutLine}>
+                  Bank: {profile.creatorBank.accountNumberMasked} ·{' '}
+                  {profile.creatorBank.ifsc}
+                </Text>
+              ) : null}
+              <PrimaryButton
+                label="Edit payout details"
+                variant="ghost"
+                disabled={busy}
+                onPress={() => navigation.navigate('CreatorPayout')}
+              />
+            </View>
+          ) : null}
         </StickerCard>
 
         <StickerCard>
@@ -125,7 +147,9 @@ export function ProfileScreen() {
         <PrimaryButton
           label="Sign out"
           variant="ghost"
-          onPress={() => { void clearProfile().catch(() => {}); }}
+          onPress={() => {
+            void clearProfile().catch(() => {});
+          }}
         />
       </ScrollView>
     </ScreenSafeArea>
@@ -196,31 +220,6 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: colors.ink2,
   },
-  commission: {
-    fontFamily: type.body,
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.muted,
-    marginBottom: space.xs,
-  },
-  fieldLabel: {
-    fontFamily: type.body,
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.muted,
-    marginTop: space.xs,
-  },
-  input: {
-    fontFamily: type.body,
-    fontSize: 16,
-    color: colors.ink,
-    backgroundColor: colors.paper3,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    borderRadius: radii.card,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm + 2,
-  },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -242,17 +241,14 @@ const styles = StyleSheet.create({
     color: colors.muted,
     marginTop: 2,
   },
-  masked: {
-    fontFamily: type.body,
-    fontSize: 12,
-    color: colors.muted,
+  payoutSummary: {
+    gap: space.xs,
     marginTop: space.xs,
   },
-  earnings: {
+  payoutLine: {
     fontFamily: type.body,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
     color: colors.ink2,
-    marginTop: space.xs,
   },
 });

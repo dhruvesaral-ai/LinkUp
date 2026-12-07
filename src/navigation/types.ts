@@ -10,6 +10,7 @@ export type RootStackParamList = {
   };
   VoiceCall: { callId: string; peerName: string };
   VideoCall: { peerId: string; peerName: string };
+  CreatorPayout: undefined;
 };
 
 export type MainTabParamList = {

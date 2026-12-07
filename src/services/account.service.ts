@@ -1,6 +1,29 @@
 import { authService } from './auth.service';
 
-type CreatorProfile = { isActive: boolean; tagline: string | null };
+export type BankDetailsSummary = {
+  accountHolderName: string;
+  accountNumberMasked: string;
+  ifsc: string;
+  bankName: string | null;
+};
+
+export type CreatorProfile = {
+  isActive: boolean;
+  upiId: string | null;
+  bankDetails: BankDetailsSummary | null;
+};
+
+export type UpdateCreatorPayload = {
+  isActive: boolean;
+  upiId?: string | null;
+  bankDetails?: {
+    accountHolderName: string;
+    accountNumber: string;
+    ifsc: string;
+    bankName?: string | null;
+  } | null;
+};
+
 type Gender = 'WOMAN' | 'MAN' | 'NON_BINARY' | 'PREFER_NOT_TO_SAY';
 
 export type Account = {
@@ -15,10 +38,7 @@ export type Account = {
   creatorProfile: CreatorProfile | null;
 };
 
-export type Person = Pick<
-  Account,
-  'id' | 'displayName' | 'avatarUrl' | 'vibe' | 'creatorProfile'
->;
+export type Person = Pick<Account, 'id' | 'displayName' | 'avatarUrl' | 'vibe'>;
 
 type ProfilePatch = Partial<
   Pick<Account, 'displayName' | 'dateOfBirth' | 'gender' | 'avatarUrl' | 'vibe'>
@@ -38,7 +58,7 @@ export class AccountService {
     return authService.http.patch<{ user: Account }>('/api/me', body);
   }
 
-  updateCreator(body: CreatorProfile) {
+  updateCreator(body: UpdateCreatorPayload) {
     return authService.http.put<{ creatorProfile: CreatorProfile }>(
       '/api/me/creator',
       body,
