@@ -26,6 +26,19 @@ type ConversationPreview = Conversation & {
   lastMessage: Message | null;
 };
 
+type ChatAccess = {
+  canSend: boolean;
+  freeMessagesRemaining: number;
+  passExpiresAt: string | null;
+};
+
+export function createClientMessageId() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
+    const nibble = Math.floor(Math.random() * 16);
+    return (character === 'x' ? nibble : (nibble & 3) | 8).toString(16);
+  });
+}
+
 export class ChatService {
   listConversations(before?: string) {
     const query = before ? `?before=${encodeURIComponent(before)}` : '';
@@ -43,13 +56,9 @@ export class ChatService {
   }
 
   getConversation(id: string) {
-    return authService.http.get<{
-      conversation: Conversation;
-      canSend: boolean;
-      remainingMessages: number | null;
-      messageLimit: number | null;
-      passExpiresAt: string | null;
-    }>(`/api/chats/${encodeURIComponent(id)}`);
+    return authService.http.get<ChatAccess & { conversation: Conversation }>(
+      `/api/chats/${encodeURIComponent(id)}`,
+    );
   }
 
   listMessages(
@@ -66,7 +75,7 @@ export class ChatService {
   }
 
   sendMessage(id: string, clientMessageId: string, text: string) {
-    return authService.http.post<{ message: Message }>(
+    return authService.http.post<{ message: Message; access: ChatAccess }>(
       `/api/chats/${encodeURIComponent(id)}/messages`,
       {
         clientMessageId,

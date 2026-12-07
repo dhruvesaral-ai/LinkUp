@@ -1,6 +1,6 @@
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Alert, FlatList, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   FadeInDown,
@@ -8,7 +8,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import Feather from 'react-native-vector-icons/Feather';
 import { accountService, type Person } from '../services/account.service';
-import { chatService } from '../services/chat.service';
+import { ApiError } from '../services/api-method';
+import { chatService, createClientMessageId } from '../services/chat.service';
 import { AvatarBubble } from '../components/AvatarBubble';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
@@ -24,26 +25,59 @@ export function DiscoverScreen() {
   const [people, setPeople] = useState<Person[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
-  const [opening, setOpening] = useState<string>();
+  const [opening, setOpening] = useState<{ personId: string; action: 'chat' | 'wave' }>();
+  const openingChat = useRef(false);
+  const pendingWaves = useRef(new Map<string, string>());
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await accountService.people();
-      setPeople(result.people);
+      const result = await accountService.people(true);
+      setPeople(current => {
+        const messagedIds = new Set(
+          current.filter(person => person.hasMessaged).map(person => person.id),
+        );
+        return result.people.map(person => ({
+          ...person,
+          hasMessaged: person.hasMessaged || messagedIds.has(person.id),
+        }));
+      });
       setError(undefined);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load people.');
+      setError(cause instanceof Error ? cause.message : 'Could not load creators.');
     } finally {
       setLoading(false);
     }
   }, []);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
 
-  const openThread = async (person: Person) => {
-    setOpening(person.id);
+  const openThread = async (person: Person, action: 'chat' | 'wave') => {
+    if (openingChat.current || (action === 'wave' && person.hasMessaged)) {
+      return;
+    }
+
+    openingChat.current = true;
+    setOpening({ personId: person.id, action });
     try {
-      const { conversation } = await chatService.openChat(person.id);
+      const { conversation } = await chatService.openChat(person.id, 'CREATOR');
+      if (action === 'wave') {
+        const id = pendingWaves.current.get(person.id) ?? createClientMessageId();
+        pendingWaves.current.set(person.id, id);
+        try {
+          await chatService.sendMessage(conversation.id, id, 'Hi 👋');
+          pendingWaves.current.delete(person.id);
+          setPeople(current => current.map(item =>
+            item.id === person.id ? { ...item, hasMessaged: true } : item,
+          ));
+          Alert.alert('Wave sent');
+          return;
+        } catch (cause) {
+          if (!(cause instanceof ApiError) || cause.status !== 402) {
+            throw cause;
+          }
+          // Open the conversation so the sender can see the pass requirement.
+        }
+      }
       const isCreatorThread =
         conversation.kind === 'CREATOR' && person.id === conversation.secondUserId;
       navigation.navigate('ChatThread', {
@@ -55,10 +89,11 @@ export function DiscoverScreen() {
       });
     } catch (cause) {
       Alert.alert(
-        'Could not open chat',
+        action === 'wave' ? 'Could not send wave' : 'Could not open chat',
         cause instanceof Error ? cause.message : undefined,
       );
     } finally {
+      openingChat.current = false;
       setOpening(undefined);
     }
   };
@@ -67,14 +102,14 @@ export function DiscoverScreen() {
     <View style={styles.headerBlock}>
       <View style={styles.hero}>
         <Text style={styles.title}>Discover</Text>
-        <Text style={styles.sub}>Find people on Vibelo to chat with.</Text>
+        <Text style={styles.sub}>Find creators on Vibelo to chat with.</Text>
         <StickerCard fill="ink" tilt={2} style={styles.radar}>
           <View style={styles.radarRow}>
             <Feather name="radio" size={28} color={colors.accent2} />
             <View style={styles.radarCopy}>
-              <Text style={styles.radarHead}>People on Vibelo</Text>
+              <Text style={styles.radarHead}>Creators on Vibelo</Text>
               <Text style={styles.radarBody}>
-                {people.length} {people.length === 1 ? 'person' : 'people'} nearby
+                {people.length} {people.length === 1 ? 'creator' : 'creators'}
               </Text>
             </View>
           </View>
@@ -101,7 +136,7 @@ export function DiscoverScreen() {
         }}
         ListEmptyComponent={
           !loading && !error ? (
-            <Text style={styles.sub}>No other profiles yet.</Text>
+            <Text style={styles.sub}>No active creators to show.</Text>
           ) : undefined
         }
         ListHeaderComponent={listHeader}
@@ -129,14 +164,26 @@ export function DiscoverScreen() {
                     ) : null}
                   </View>
                 </View>
-                <PrimaryButton
-                  label="Chat"
-                  loading={opening === item.id}
-                  disabled={opening !== undefined}
-                  onPress={() => {
-                    void openThread(item);
-                  }}
-                />
+                <View style={styles.cardActions}>
+                  <PrimaryButton
+                    label={item.hasMessaged ? 'Waved' : 'Send wave'}
+                    variant="ghost"
+                    disabled={item.hasMessaged}
+                    loading={opening?.personId === item.id && opening.action === 'wave'}
+                    style={styles.waveButton}
+                    onPress={() => {
+                      void openThread(item, 'wave');
+                    }}
+                  />
+                  <PrimaryButton
+                    label="Chat"
+                    loading={opening?.personId === item.id && opening.action === 'chat'}
+                    style={styles.chatButton}
+                    onPress={() => {
+                      void openThread(item, 'chat');
+                    }}
+                  />
+                </View>
               </StickerCard>
             </CardWrap>
           );
@@ -147,6 +194,18 @@ export function DiscoverScreen() {
 }
 
 const styles = StyleSheet.create({
+  cardActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.sm,
+    marginTop: space.sm,
+  },
+  waveButton: {
+    flexGrow: 1,
+  },
+  chatButton: {
+    flexGrow: 1,
+  },
   screen: {
     backgroundColor: colors.paper,
   },

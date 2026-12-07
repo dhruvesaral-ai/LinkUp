@@ -4,7 +4,6 @@ import {
   Alert,
   FlatList,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -12,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { ApiError } from '../services/api-method';
-import { chatService, type Message } from '../services/chat.service';
+import { chatService, createClientMessageId, type Message } from '../services/chat.service';
 import { pricingService, type Price } from '../services/pricing.service';
 import { voiceCallService } from '../services/voice-call.service';
 import { ChatMessageBubble } from '../components/ChatMessageBubble';
@@ -24,13 +23,6 @@ import type { RootStackParamList } from '../navigation/types';
 import { colors, radii, space, type } from '../theme/tokens';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ChatThread'>;
-
-function messageId() {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
-    const nibble = Math.floor(Math.random() * 16);
-    return (character === 'x' ? nibble : (nibble & 3) | 8).toString(16);
-  });
-}
 
 const priceLabel = (price: Price) => `₹${price.amountPaise / 100}`;
 
@@ -166,32 +158,21 @@ function ChatThread({ navigation, route }: Props) {
     const attempt =
       pending.current?.text === text
         ? pending.current
-        : { id: messageId(), text };
+        : { id: createClientMessageId(), text };
     pending.current = attempt;
     setBusy(true);
     setError(undefined);
     try {
-      const { message } = await chatService.sendMessage(chatId, attempt.id, text);
+      const { message, access: updatedAccess } = await chatService.sendMessage(chatId, attempt.id, text);
       merge([message]);
       pending.current = null;
       setDraft('');
-      if (access?.conversation.kind === 'CREATOR' && access.remainingMessages !== null) {
-        const nextRemaining = Math.max(0, access.remainingMessages - 1);
-        setAccess(current =>
-          current
-            ? {
-                ...current,
-                remainingMessages: nextRemaining,
-                canSend: current.conversation.firstUserId === account?.id ? nextRemaining > 0 : current.canSend,
-              }
-            : current,
-        );
-      }
+      setAccess(current => current ? { ...current, ...updatedAccess } : current);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 402) {
         setAccess(current =>
           current
-            ? { ...current, canSend: false, remainingMessages: 0 }
+            ? { ...current, canSend: false, freeMessagesRemaining: 0, passExpiresAt: null }
             : current,
         );
         setPlansReason('chat-locked');
@@ -204,7 +185,6 @@ function ChatThread({ navigation, route }: Props) {
     }
   };
 
-  const price = prices.find(item => item.product === 'CHAT');
   const voice = prices.find(item => item.product === 'VOICE');
   const openPlans = async (reason: PricingModalReason = 'plans') => {
     setPlansReason(reason);
@@ -237,7 +217,7 @@ function ChatThread({ navigation, route }: Props) {
     >
       <KeyboardAvoidingView
         style={styles.screen}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
       >
         <View style={styles.bar}>
           <PrimaryButton
@@ -268,7 +248,7 @@ function ChatThread({ navigation, route }: Props) {
             />
           ) : null}
         </View>
-        {access?.conversation.kind === 'CREATOR' ? (
+        {access ? (
           <Pressable
             accessibilityRole="button"
             onPress={() => {
@@ -280,14 +260,14 @@ function ChatThread({ navigation, route }: Props) {
             ]}>
             <View style={styles.planBannerCopy}>
               <Text style={styles.planBannerTitle}>
-                {access.canSend && access.messageLimit
-                  ? `${access.remainingMessages ?? 0} of ${access.messageLimit} messages left`
-                  : `Chat pack required (${price ? priceLabel(price) : '₹5'} for ${price?.quantity ?? 10} messages)`}
+                {access.freeMessagesRemaining > 0
+                  ? `${access.freeMessagesRemaining} free ${access.freeMessagesRemaining === 1 ? 'message' : 'messages'} left`
+                  : access.canSend ? 'Chat pass active' : 'Chat pass required'}
               </Text>
               <Text style={styles.planBannerSub}>
-                {access.canSend
-                  ? 'Tap to view plans and call rates'
-                  : '10 user-side messages per conversation · View plans'}
+                {access.freeMessagesRemaining > 0
+                  ? 'A chat pass is required after your free messages.'
+                  : 'View chat plans and rates'}
               </Text>
             </View>
             <Text style={styles.planBannerAction}>Plans</Text>
@@ -299,8 +279,10 @@ function ChatThread({ navigation, route }: Props) {
           </Text>
         ) : null}
         <FlatList
+          style={styles.messageList}
           data={messages}
           inverted
+          keyboardShouldPersistTaps="handled"
           keyExtractor={item => item.id}
           contentContainerStyle={styles.messages}
           onEndReached={() => {
@@ -322,7 +304,8 @@ function ChatThread({ navigation, route }: Props) {
           <TextInput
             accessibilityLabel="Message"
             placeholder="Type a message"
-            placeholderTextColor={colors.muted}
+            placeholderTextColor={colors.ink2}
+            selectionColor={colors.accent}
             value={draft}
             onChangeText={setDraft}
             maxLength={4000}
@@ -351,6 +334,7 @@ function ChatThread({ navigation, route }: Props) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
+  messageList: { flex: 1 },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -364,6 +348,8 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.rule,
     color: colors.ink,
+    fontFamily: type.body,
+    fontSize: 16,
     borderRadius: radii.pill,
     paddingHorizontal: space.md,
     backgroundColor: colors.paper3,

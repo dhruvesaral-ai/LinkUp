@@ -24,7 +24,12 @@ export function ChatMessageBubble({ message }: Props) {
   }
 
   return (
-    <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
+    <View
+      style={[
+        styles.bubble,
+        mine ? styles.mine : styles.theirs,
+        mine && styles.sentBubble,
+      ]}>
       <Text style={[styles.body, mine ? styles.bodyMine : styles.bodyTheirs]}>
         {message.body}
       </Text>
@@ -39,6 +44,10 @@ const styles = StyleSheet.create({
     borderRadius: radii.card,
     borderWidth: 4,
     borderColor: colors.white,
+    backgroundColor: colors.paper3,
+  },
+  sentBubble: {
+    backgroundColor: colors.accent,
   },
   photoBubble: {
     maxWidth: '78%',

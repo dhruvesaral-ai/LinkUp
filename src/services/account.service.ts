@@ -38,7 +38,9 @@ export type Account = {
   creatorProfile: CreatorProfile | null;
 };
 
-export type Person = Pick<Account, 'id' | 'displayName' | 'avatarUrl' | 'vibe'>;
+export type Person = Pick<Account, 'id' | 'displayName' | 'avatarUrl' | 'vibe'> & {
+  hasMessaged: boolean;
+};
 
 type ProfilePatch = Partial<
   Pick<Account, 'displayName' | 'dateOfBirth' | 'gender' | 'avatarUrl' | 'vibe'>
