@@ -46,6 +46,8 @@ export class ChatService {
     return authService.http.get<{
       conversation: Conversation;
       canSend: boolean;
+      remainingMessages: number | null;
+      messageLimit: number | null;
       passExpiresAt: string | null;
     }>(`/api/chats/${encodeURIComponent(id)}`);
   }

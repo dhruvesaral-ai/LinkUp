@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
-import type { PhotoPlanMax } from '../constants/pricing';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -17,10 +17,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
-import { PRICING, formatInr } from '../constants/pricing';
-import { creatorCommissionLabel } from '../storage/creatorEarnings';
-
-const CREATOR_LEAD = creatorCommissionLabel();
+import { PRICING, formatInr, type PhotoPlanMax } from '../constants/pricing';
+import type { Price } from '../services/pricing.service';
 import { colors, radii, space, type } from '../theme/tokens';
 import { PrimaryButton } from './PrimaryButton';
 import type { PricingModalReason } from './PricingModal.types';
@@ -30,50 +28,22 @@ export type { PricingModalReason } from './PricingModal.types';
 type Props = {
   visible: boolean;
   reason: PricingModalReason;
+  offers?: Price[];
   freeSlotsUsed?: number;
   photosUsed?: number;
   photoPlanMax?: number;
   chatHourlyRateInr?: number;
+  checkoutEnabled?: boolean;
   onClose: () => void;
-  onPurchaseChatHour: () => void;
-  onConfirmCall: () => void;
-  onPurchasePhotoPlan: (maxPhotos: PhotoPlanMax) => void;
+  onPurchaseChatHour?: () => void;
+  onConfirmCall?: () => void;
+  onPurchasePhotoPlan?: (maxPhotos: PhotoPlanMax) => void;
 };
 
 const SPRING = { damping: 26, stiffness: 300, mass: 0.88 };
-const SHEET_HIDDEN_Y = 520;
+const SHEET_HIDDEN_Y = 560;
 
 type TierKey = 'chat' | 'voice' | 'video';
-
-const TIERS: {
-  key: TierKey;
-  icon: string;
-  label: string;
-  price: number;
-  unit: string;
-}[] = [
-  {
-    key: 'chat',
-    icon: 'message-circle',
-    label: 'Chat',
-    price: PRICING.chat.amountInr,
-    unit: PRICING.chat.unit,
-  },
-  {
-    key: 'voice',
-    icon: 'phone',
-    label: 'Voice',
-    price: PRICING.voice.amountInr,
-    unit: PRICING.voice.unit,
-  },
-  {
-    key: 'video',
-    icon: 'video',
-    label: 'Video',
-    price: PRICING.video.amountInr,
-    unit: PRICING.video.unit,
-  },
-];
 
 function reasonToTier(reason: PricingModalReason): TierKey {
   if (reason === 'voice') {
@@ -92,10 +62,12 @@ function defaultPhotoPlan(): PhotoPlanMax {
 export function PricingModal({
   visible,
   reason,
+  offers,
   freeSlotsUsed = PRICING.freeChatThreadsWithReply,
   photosUsed = 0,
   photoPlanMax = 0,
   chatHourlyRateInr,
+  checkoutEnabled = false,
   onClose,
   onPurchaseChatHour,
   onConfirmCall,
@@ -111,51 +83,83 @@ export function PricingModal({
 
   const highlighted = reasonToTier(reason);
 
-  const selectedPhotoPrice =
-    PRICING.photoPlans.find(p => p.maxPhotos === selectedPhotoPlan)?.amountInr ??
-    PRICING.photoPlans[0].amountInr;
+  const resolvedOffers = useMemo(() => {
+    const chat = offers?.find(item => item.product === 'CHAT');
+    const voice = offers?.find(item => item.product === 'VOICE');
+    const video = offers?.find(item => item.product === 'VIDEO');
+    const photos = offers?.filter(item => item.product === 'PHOTO_PACK') ?? [];
 
-  const chatHourRate = chatHourlyRateInr ?? PRICING.chat.amountInr;
+    return {
+      chatMessages: chat?.quantity ?? PRICING.chat.messageCount,
+      chatAmountInr: chat
+        ? chat.amountPaise / 100
+        : (chatHourlyRateInr ?? PRICING.chat.amountInr),
+      voiceAmountInr: voice ? voice.amountPaise / 100 : PRICING.voice.amountInr,
+      videoAmountInr: video ? video.amountPaise / 100 : PRICING.video.amountInr,
+      photoPlans:
+        photos.length > 0
+          ? photos.map(item => ({
+              maxPhotos: item.quantity as PhotoPlanMax,
+              amountInr: item.amountPaise / 100,
+            }))
+          : PRICING.photoPlans,
+    };
+  }, [offers, chatHourlyRateInr]);
+
+  const selectedPhotoPrice =
+    resolvedOffers.photoPlans.find(p => p.maxPhotos === selectedPhotoPlan)
+      ?.amountInr ??
+    resolvedOffers.photoPlans[0]?.amountInr ??
+    PRICING.photoPlans[0].amountInr;
 
   const title =
     reason === 'photos'
-      ? 'Photo sharing'
-      : reason === 'creator-chat'
-        ? 'Chat with creator'
-        : reason === 'chat-locked'
-          ? 'Upgrade to continue'
-          : reason === 'voice'
-            ? 'Voice call'
-            : 'Video call';
+      ? 'Photo packs'
+      : reason === 'creator-chat' || reason === 'chat-locked'
+        ? 'Chat plan'
+        : reason === 'voice'
+          ? 'Voice call'
+          : reason === 'video'
+            ? 'Video call'
+            : 'Plans and rates';
 
   const lead =
     reason === 'photos'
       ? photoPlanMax > 0
-        ? `You have used ${photosUsed} of ${photoPlanMax} photos on your plan. Pick a plan to send and receive more.`
-        : 'Send and receive photos in chat. Choose how many pictures you want per plan.'
-      : reason === 'creator-chat'
-        ? `Paid hourly chat — no free tier. ${CREATOR_LEAD}`
-        : reason === 'chat-locked'
-          ? `You have used ${freeSlotsUsed} of ${PRICING.freeChatThreadsWithReply} free chats with replies. Purchase a pass to keep messaging.`
-          : reason === 'voice'
-            ? 'This call is billed per minute for as long as you stay connected.'
-            : 'This call is billed per minute for as long as you stay connected.';
+        ? `Used ${photosUsed} of ${photoPlanMax} photos on your current pack.`
+        : 'Send and receive photos in chat with a fixed-size pack.'
+      : reason === 'creator-chat' || reason === 'chat-locked'
+        ? `Unlock ${resolvedOffers.chatMessages} messages you send in this conversation for ${formatInr(resolvedOffers.chatAmountInr)}.`
+        : reason === 'voice' || reason === 'video'
+          ? 'Calls are billed per connected minute at the rate below.'
+          : freeSlotsUsed < 0
+            ? 'Pay per conversation for chat packs and per connected minute for calls.'
+            : 'Pay per conversation for chat packs and per minute for live calls.';
 
-  const primaryLabel =
-    reason === 'photos'
-      ? `Get ${selectedPhotoPlan} photos — ${formatInr(selectedPhotoPrice)}`
+  const showPrimaryAction =
+    checkoutEnabled &&
+    ((reason === 'photos' && Boolean(onPurchasePhotoPlan)) ||
+      ((reason === 'chat-locked' || reason === 'creator-chat') &&
+        Boolean(onPurchaseChatHour)) ||
+      ((reason === 'voice' || reason === 'video') && Boolean(onConfirmCall)));
+
+  const primaryLabel = showPrimaryAction
+    ? reason === 'photos'
+      ? `Get ${selectedPhotoPlan} photos (${formatInr(selectedPhotoPrice)})`
       : reason === 'chat-locked' || reason === 'creator-chat'
-        ? `Continue — ${formatInr(chatHourRate)} / hour`
+        ? `Unlock ${resolvedOffers.chatMessages} messages (${formatInr(resolvedOffers.chatAmountInr)})`
         : reason === 'voice'
-          ? `Start call — ${formatInr(PRICING.voice.amountInr)} / min`
-          : `Start call — ${formatInr(PRICING.video.amountInr)} / min`;
+          ? `Start call (${formatInr(resolvedOffers.voiceAmountInr)}/min)`
+          : `Start call (${formatInr(resolvedOffers.videoAmountInr)}/min)`
+    : 'Done';
 
-  const onPrimary =
-    reason === 'photos'
-      ? () => onPurchasePhotoPlan(selectedPhotoPlan)
+  const onPrimary = showPrimaryAction
+    ? reason === 'photos'
+      ? () => onPurchasePhotoPlan?.(selectedPhotoPlan)
       : reason === 'chat-locked' || reason === 'creator-chat'
-        ? onPurchaseChatHour
-        : onConfirmCall;
+        ? () => onPurchaseChatHour?.()
+        : () => onConfirmCall?.()
+    : onClose;
 
   useEffect(() => {
     if (visible && reason === 'photos') {
@@ -171,7 +175,7 @@ export function PricingModal({
     if (visible) {
       wasVisibleRef.current = true;
       setPresented(true);
-      backdrop.value = withTiming(1, { duration: 240 });
+      backdrop.value = withTiming(1, { duration: 220 });
       sheetY.value = withSpring(0, SPRING);
       return;
     }
@@ -181,10 +185,10 @@ export function PricingModal({
     }
     wasVisibleRef.current = false;
 
-    backdrop.value = withTiming(0, { duration: 200 });
+    backdrop.value = withTiming(0, { duration: 180 });
     sheetY.value = withTiming(
       SHEET_HIDDEN_Y,
-      { duration: 280, easing: Easing.in(Easing.cubic) },
+      { duration: 240, easing: Easing.in(Easing.cubic) },
       finished => {
         if (finished) {
           runOnJS(setPresented)(false);
@@ -215,7 +219,7 @@ export function PricingModal({
       <View style={styles.root} pointerEvents="box-none">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel="Close plans"
           style={StyleSheet.absoluteFill}
           onPress={onClose}>
           <Animated.View style={[styles.backdrop, backdropStyle]} />
@@ -230,113 +234,207 @@ export function PricingModal({
           ]}>
           <View style={styles.handle} accessibilityElementsHidden />
 
-          <Text style={styles.title}>{title}</Text>
-          <Text style={styles.lead}>{lead}</Text>
-
-          {reason === 'photos' ? (
-            <View style={styles.tierList}>
-              {PRICING.photoPlans.map(plan => {
-                const active = plan.maxPhotos === selectedPhotoPlan;
-                return (
-                  <Pressable
-                    key={plan.maxPhotos}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => setSelectedPhotoPlan(plan.maxPhotos)}
-                    style={({ pressed }) => [
-                      styles.tierRow,
-                      active && styles.tierRowActive,
-                      pressed && styles.tierPressed,
-                    ]}>
-                    <View
-                      style={[
-                        styles.tierIconWrap,
-                        active && styles.tierIconWrapActive,
-                      ]}>
-                      <Feather
-                        name="image"
-                        size={18}
-                        color={active ? colors.accentInk : colors.ink}
-                      />
-                    </View>
-                    <View style={styles.tierCopy}>
-                      <Text
-                        style={[
-                          styles.tierLabel,
-                          active && styles.tierLabelActive,
-                        ]}>
-                        {plan.maxPhotos} photos
-                      </Text>
-                      <Text style={styles.tierUnit}>send and receive</Text>
-                    </View>
-                    <Text
-                      style={[
-                        styles.tierPrice,
-                        active && styles.tierPriceActive,
-                      ]}>
-                      {formatInr(plan.amountInr)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.sheetScroll}>
+            <View style={styles.headerBlock}>
+              <Text style={styles.title}>{title}</Text>
+              <Text style={styles.lead}>{lead}</Text>
             </View>
-          ) : (
-            <View style={styles.tierList}>
-              {TIERS.map(tier => {
-                const active = tier.key === highlighted;
-                return (
-                  <View
-                    key={tier.key}
-                    style={[styles.tierRow, active && styles.tierRowActive]}>
+
+            {reason === 'photos' ? (
+              <View style={styles.ledgerCard}>
+                {resolvedOffers.photoPlans.map((plan, index) => {
+                  const active = plan.maxPhotos === selectedPhotoPlan;
+                  return (
+                    <Pressable
+                      key={plan.maxPhotos}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      onPress={() => setSelectedPhotoPlan(plan.maxPhotos)}
+                      style={({ pressed }) => [
+                        styles.ledgerRow,
+                        index > 0 && styles.ledgerRowBorder,
+                        active && styles.ledgerRowSelected,
+                        pressed && styles.rowPressed,
+                      ]}>
+                      <View
+                        style={[
+                          styles.iconBadge,
+                          active && styles.iconBadgeActive,
+                        ]}>
+                        <Feather
+                          name="image"
+                          size={18}
+                          color={active ? colors.accentInk : colors.ink}
+                        />
+                      </View>
+                      <View style={styles.rowCopy}>
+                        <Text style={styles.rowTitle}>
+                          {plan.maxPhotos} photos
+                        </Text>
+                        <Text style={styles.rowMeta}>
+                          Successful photo sends
+                        </Text>
+                      </View>
+                      <View style={styles.priceWrap}>
+                        <Text
+                          style={[
+                            styles.priceText,
+                            active && styles.priceTextActive,
+                          ]}>
+                          {formatInr(plan.amountInr)}
+                        </Text>
+                        <Text style={styles.priceSub}>per pack</Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : (
+              <>
+                <View
+                  style={[
+                    styles.featuredCard,
+                    highlighted === 'chat' && styles.featuredCardActive,
+                  ]}>
+                  <View style={styles.featuredTop}>
                     <View
                       style={[
-                        styles.tierIconWrap,
-                        active && styles.tierIconWrapActive,
+                        styles.iconBadge,
+                        highlighted === 'chat' && styles.iconBadgeActive,
                       ]}>
                       <Feather
-                        name={tier.icon}
+                        name="message-square"
                         size={18}
-                        color={active ? colors.accentInk : colors.ink}
+                        color={
+                          highlighted === 'chat' ? colors.accentInk : colors.ink
+                        }
                       />
                     </View>
-                    <View style={styles.tierCopy}>
-                      <Text
-                        style={[
-                          styles.tierLabel,
-                          active && styles.tierLabelActive,
-                        ]}>
-                        {tier.label}
+                    <View style={styles.rowCopy}>
+                      <Text style={styles.featuredTitle}>Chat pack</Text>
+                      <Text style={styles.featuredScope}>
+                        {resolvedOffers.chatMessages} user-side messages per
+                        conversation
                       </Text>
-                      <Text style={styles.tierUnit}>{tier.unit}</Text>
                     </View>
-                    <Text
-                      style={[
-                        styles.tierPrice,
-                        active && styles.tierPriceActive,
-                      ]}>
-                      {formatInr(tier.price)}
-                    </Text>
+                    <View style={styles.priceWrap}>
+                      <Text style={styles.featuredPrice}>
+                        {formatInr(resolvedOffers.chatAmountInr)}
+                      </Text>
+                      <Text style={styles.priceSub}>
+                        {resolvedOffers.chatMessages} msgs
+                      </Text>
+                    </View>
                   </View>
-                );
-              })}
-            </View>
-          )}
+                  <Text style={styles.featuredNote}>
+                    Only messages you send count toward the pack. Replies from
+                    the other person are always free.
+                  </Text>
+                </View>
 
-          <PrimaryButton label={primaryLabel} onPress={onPrimary} style={styles.cta} />
+                <Text style={styles.groupTitle}>Live calls</Text>
+                <View style={styles.ledgerCard}>
+                  {[
+                    {
+                      key: 'voice' as const,
+                      icon: 'phone',
+                      label: 'Voice call',
+                      meta: 'Connected audio time',
+                      price: resolvedOffers.voiceAmountInr,
+                    },
+                    {
+                      key: 'video' as const,
+                      icon: 'video',
+                      label: 'Video call',
+                      meta: 'Connected video time',
+                      price: resolvedOffers.videoAmountInr,
+                    },
+                  ].map((item, index) => {
+                    const active = item.key === highlighted;
+                    return (
+                      <View
+                        key={item.key}
+                        style={[
+                          styles.ledgerRow,
+                          index > 0 && styles.ledgerRowBorder,
+                          active && styles.ledgerRowSelected,
+                        ]}>
+                        <View
+                          style={[
+                            styles.iconBadge,
+                            active && styles.iconBadgeActive,
+                          ]}>
+                          <Feather
+                            name={item.icon}
+                            size={18}
+                            color={active ? colors.accentInk : colors.ink}
+                          />
+                        </View>
+                        <View style={styles.rowCopy}>
+                          <Text style={styles.rowTitle}>{item.label}</Text>
+                          <Text style={styles.rowMeta}>{item.meta}</Text>
+                        </View>
+                        <View style={styles.priceWrap}>
+                          <Text
+                            style={[
+                              styles.priceText,
+                              active && styles.priceTextActive,
+                            ]}>
+                            {formatInr(item.price)}
+                          </Text>
+                          <Text style={styles.priceSub}>per min</Text>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
 
-          <Pressable
-            accessibilityRole="button"
-            onPress={onClose}
-            style={({ pressed }) => [
-              styles.cancelHit,
-              pressed && styles.cancelPressed,
-            ]}>
-            <Text style={styles.cancel}>Cancel</Text>
-          </Pressable>
+                {reason === 'plans' ? (
+                  <>
+                    <Text style={styles.groupTitle}>Photo packs</Text>
+                    <View style={styles.photoChips}>
+                      {resolvedOffers.photoPlans.map(plan => (
+                        <View key={plan.maxPhotos} style={styles.photoChip}>
+                          <Text style={styles.photoChipCount}>
+                            {plan.maxPhotos} photos
+                          </Text>
+                          <Text style={styles.photoChipPrice}>
+                            {formatInr(plan.amountInr)}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  </>
+                ) : null}
+              </>
+            )}
 
-          <Text style={styles.fine}>
-            Payment integration coming soon. Prices shown in INR.
-          </Text>
+            <PrimaryButton
+              label={primaryLabel}
+              onPress={onPrimary}
+              style={styles.cta}
+            />
+
+            {showPrimaryAction ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={onClose}
+                style={({ pressed }) => [
+                  styles.cancelHit,
+                  pressed && styles.cancelPressed,
+                ]}>
+                <Text style={styles.cancel}>Cancel</Text>
+              </Pressable>
+            ) : null}
+
+            <Text style={styles.fine}>
+              {checkoutEnabled
+                ? 'All prices shown in INR.'
+                : 'In-app checkout is coming soon. All prices shown in INR.'}
+            </Text>
+          </ScrollView>
         </Animated.View>
       </View>
     </Modal>
@@ -353,18 +451,22 @@ const styles = StyleSheet.create({
     backgroundColor: colors.ink,
   },
   sheet: {
+    maxHeight: '86%',
     backgroundColor: colors.paper3,
     borderTopLeftRadius: radii.photo,
     borderTopRightRadius: radii.photo,
     paddingHorizontal: space.lg,
     paddingTop: space.sm,
-    borderTopWidth: 1,
-    borderColor: colors.rule,
+    borderTopWidth: 2,
+    borderColor: colors.ink,
     shadowColor: colors.ink,
     shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.14,
     shadowRadius: 16,
     elevation: 24,
+  },
+  sheetScroll: {
+    paddingBottom: space.xs,
   },
   handle: {
     alignSelf: 'center',
@@ -374,12 +476,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.rule,
     marginBottom: space.md,
   },
+  headerBlock: {
+    marginBottom: space.md,
+  },
   title: {
-    fontFamily: type.body,
-    fontSize: 20,
-    fontWeight: '700',
+    fontFamily: type.display,
+    fontSize: 22,
     color: colors.ink,
-    letterSpacing: -0.3,
   },
   lead: {
     fontFamily: type.body,
@@ -387,71 +490,159 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: colors.muted,
     marginTop: space.xs,
-    marginBottom: space.lg,
   },
-  tierList: {
-    gap: space.sm,
-    marginBottom: space.lg,
-  },
-  tierRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: space.md,
-    paddingHorizontal: space.md,
+  featuredCard: {
     borderRadius: radii.card,
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: colors.rule,
     backgroundColor: colors.white,
-    gap: space.md,
+    padding: space.md,
+    gap: space.sm,
   },
-  tierRowActive: {
+  featuredCardActive: {
     borderColor: colors.accent,
     backgroundColor: colors.slot,
   },
-  tierPressed: {
-    opacity: 0.92,
-  },
-  tierIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.paper2,
+  featuredTop: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: space.md,
   },
-  tierIconWrapActive: {
-    backgroundColor: colors.accent,
-  },
-  tierCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  tierLabel: {
-    fontFamily: type.body,
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.ink,
-  },
-  tierLabelActive: {
-    color: colors.ink2,
-  },
-  tierUnit: {
-    fontFamily: type.body,
-    fontSize: 13,
-    color: colors.muted,
-    marginTop: 2,
-  },
-  tierPrice: {
+  featuredTitle: {
     fontFamily: type.body,
     fontSize: 17,
     fontWeight: '700',
     color: colors.ink,
   },
-  tierPriceActive: {
-    color: colors.accentDeep,
+  featuredScope: {
+    fontFamily: type.body,
+    fontSize: 13,
+    color: colors.ink2,
+    marginTop: 2,
+  },
+  featuredPrice: {
+    fontFamily: type.display,
+    fontSize: 24,
+    color: colors.accent,
+    fontVariant: ['tabular-nums'],
+  },
+  featuredNote: {
+    fontFamily: type.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.muted,
+    paddingTop: space.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.rule,
+  },
+  groupTitle: {
+    fontFamily: type.body,
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.ink2,
+    marginTop: space.md,
+    marginBottom: space.xs,
+  },
+  ledgerCard: {
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.rule,
+    backgroundColor: colors.white,
+    overflow: 'hidden',
+  },
+  ledgerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: space.sm + 4,
+    paddingHorizontal: space.md,
+    gap: space.md,
+  },
+  ledgerRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: colors.rule,
+  },
+  ledgerRowSelected: {
+    backgroundColor: colors.slot,
+  },
+  rowPressed: {
+    opacity: 0.9,
+  },
+  iconBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.paper2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconBadgeActive: {
+    backgroundColor: colors.accent,
+  },
+  rowCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  rowTitle: {
+    fontFamily: type.body,
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.ink,
+  },
+  rowMeta: {
+    fontFamily: type.body,
+    fontSize: 13,
+    color: colors.muted,
+    marginTop: 1,
+  },
+  priceWrap: {
+    alignItems: 'flex-end',
+  },
+  priceText: {
+    fontFamily: type.body,
+    fontSize: 17,
+    fontWeight: '700',
+    color: colors.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  priceTextActive: {
+    color: colors.accent,
+  },
+  priceSub: {
+    fontFamily: type.body,
+    fontSize: 12,
+    color: colors.muted,
+  },
+  photoChips: {
+    flexDirection: 'row',
+    gap: space.sm,
+  },
+  photoChip: {
+    flex: 1,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.rule,
+    backgroundColor: colors.white,
+    paddingVertical: space.sm + 2,
+    paddingHorizontal: space.sm,
+    alignItems: 'center',
+  },
+  photoChipCount: {
+    fontFamily: type.body,
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.muted,
+  },
+  photoChipPrice: {
+    fontFamily: type.body,
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.ink,
+    fontVariant: ['tabular-nums'],
+    marginTop: 2,
   },
   cta: {
     width: '100%',
+    marginTop: space.lg,
   },
   cancelHit: {
     alignSelf: 'center',
@@ -465,14 +656,14 @@ const styles = StyleSheet.create({
   },
   cancel: {
     fontFamily: type.body,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
     color: colors.muted,
   },
   fine: {
     fontFamily: type.body,
-    fontSize: 11,
-    lineHeight: 15,
+    fontSize: 12,
+    lineHeight: 16,
     color: colors.muted,
     textAlign: 'center',
     marginTop: space.sm,

@@ -2,9 +2,10 @@
 export const PRICING = {
   freeChatThreadsWithReply: 2,
   chat: {
-    label: 'Chat pass',
-    unit: '1 hour',
-    amountInr: 49,
+    label: 'Chat pack',
+    unit: '10 messages',
+    messageCount: 10,
+    amountInr: 5,
     currencySymbol: '₹',
   },
   voice: {

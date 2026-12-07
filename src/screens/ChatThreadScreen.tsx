@@ -5,6 +5,7 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -16,6 +17,7 @@ import { pricingService, type Price } from '../services/pricing.service';
 import { voiceCallService } from '../services/voice-call.service';
 import { ChatMessageBubble } from '../components/ChatMessageBubble';
 import { PrimaryButton } from '../components/PrimaryButton';
+import { PricingModal, type PricingModalReason } from '../components/PricingModal';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { useProfileContext } from '../context/ProfileContext';
 import type { RootStackParamList } from '../navigation/types';
@@ -43,6 +45,7 @@ function ChatThread({ navigation, route }: Props) {
   const [cursor, setCursor] = useState<string | null>(null);
   const [access, setAccess] = useState<Awaited<ReturnType<typeof chatService.getConversation>>>();
   const [prices, setPrices] = useState<Price[]>([]);
+  const [plansReason, setPlansReason] = useState<PricingModalReason | null>(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [calling, setCalling] = useState(false);
@@ -172,13 +175,26 @@ function ChatThread({ navigation, route }: Props) {
       merge([message]);
       pending.current = null;
       setDraft('');
+      if (access?.conversation.kind === 'CREATOR' && access.remainingMessages !== null) {
+        const nextRemaining = Math.max(0, access.remainingMessages - 1);
+        setAccess(current =>
+          current
+            ? {
+                ...current,
+                remainingMessages: nextRemaining,
+                canSend: current.conversation.firstUserId === account?.id ? nextRemaining > 0 : current.canSend,
+              }
+            : current,
+        );
+      }
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 402) {
         setAccess(current =>
           current
-            ? { ...current, canSend: false, passExpiresAt: null }
+            ? { ...current, canSend: false, remainingMessages: 0 }
             : current,
         );
+        setPlansReason('chat-locked');
       }
       setError(
         cause instanceof Error ? cause.message : 'Could not send your message.',
@@ -190,38 +206,13 @@ function ChatThread({ navigation, route }: Props) {
 
   const price = prices.find(item => item.product === 'CHAT');
   const voice = prices.find(item => item.product === 'VOICE');
-  const showPricing = async () => {
+  const openPlans = async (reason: PricingModalReason = 'plans') => {
+    setPlansReason(reason);
     try {
       const { offers } = await pricingService.getOffers(creatorId);
       setPrices(offers);
-      const units = {
-        CHAT: '/ hour',
-        VOICE: '/ minute',
-        VIDEO: '/ minute',
-        PHOTO_PACK: '',
-      };
-      const labels = {
-        CHAT: 'Chat',
-        VOICE: 'Voice',
-        VIDEO: 'Video',
-        PHOTO_PACK: 'Photos',
-      };
-      Alert.alert(
-        'Pricing',
-        offers
-          .map(
-            item =>
-              `${labels[item.product]}${
-                item.product === 'PHOTO_PACK' ? ` × ${item.quantity}` : ''
-              }  ${priceLabel(item)} ${units[item.product]}`,
-          )
-          .join('\n') || 'No offers available.',
-      );
-    } catch (cause) {
-      Alert.alert(
-        'Pricing unavailable',
-        cause instanceof Error ? cause.message : undefined,
-      );
+    } catch {
+      /* PricingModal falls back to default rates when offline. */
     }
   };
   const invite = async () => {
@@ -261,9 +252,9 @@ function ChatThread({ navigation, route }: Props) {
         <View style={styles.bar}>
           <PrimaryButton
             variant="ghost"
-            label="Prices"
+            label="Plans"
             onPress={() => {
-              void showPricing();
+              void openPlans('plans');
             }}
           />
           {peerIsCreator ? (
@@ -278,15 +269,29 @@ function ChatThread({ navigation, route }: Props) {
           ) : null}
         </View>
         {access?.conversation.kind === 'CREATOR' ? (
-          <Text style={styles.notice}>
-            {access.canSend && access.passExpiresAt
-              ? `Chat pass ends at ${new Date(
-                  access.passExpiresAt,
-                ).toLocaleTimeString()}`
-              : `Chat pass required${
-                  price ? ` · ${priceLabel(price)}/hour` : ''
-                }. In-app checkout is not available yet.`}
-          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              void openPlans(access.canSend ? 'plans' : 'chat-locked');
+            }}
+            style={({ pressed }) => [
+              styles.planBanner,
+              pressed && styles.planBannerPressed,
+            ]}>
+            <View style={styles.planBannerCopy}>
+              <Text style={styles.planBannerTitle}>
+                {access.canSend && access.messageLimit
+                  ? `${access.remainingMessages ?? 0} of ${access.messageLimit} messages left`
+                  : `Chat pack required (${price ? priceLabel(price) : '₹5'} for ${price?.quantity ?? 10} messages)`}
+              </Text>
+              <Text style={styles.planBannerSub}>
+                {access.canSend
+                  ? 'Tap to view plans and call rates'
+                  : '10 user-side messages per conversation · View plans'}
+              </Text>
+            </View>
+            <Text style={styles.planBannerAction}>Plans</Text>
+          </Pressable>
         ) : null}
         {error ? (
           <Text accessibilityRole="alert" style={styles.notice}>
@@ -334,6 +339,12 @@ function ChatThread({ navigation, route }: Props) {
           />
         </View>
       </KeyboardAvoidingView>
+      <PricingModal
+        visible={plansReason !== null}
+        reason={plansReason ?? 'plans'}
+        offers={prices}
+        onClose={() => setPlansReason(null)}
+      />
     </ScreenSafeArea>
   );
 }
@@ -361,6 +372,44 @@ const styles = StyleSheet.create({
     color: colors.ink,
     paddingHorizontal: space.md,
     paddingVertical: space.xs,
+  },
+  planBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    marginHorizontal: space.sm,
+    marginBottom: space.xs,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm + 2,
+    borderRadius: radii.card,
+    borderWidth: 1.5,
+    borderColor: colors.accent,
+    backgroundColor: colors.slot,
+  },
+  planBannerPressed: {
+    opacity: 0.9,
+  },
+  planBannerCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  planBannerTitle: {
+    fontFamily: type.body,
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.ink,
+  },
+  planBannerSub: {
+    fontFamily: type.body,
+    fontSize: 12,
+    color: colors.muted,
+    marginTop: 2,
+  },
+  planBannerAction: {
+    fontFamily: type.body,
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.accent,
   },
   messages: { padding: space.md, gap: space.sm },
 });
