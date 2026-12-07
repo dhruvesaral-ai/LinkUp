@@ -35,6 +35,7 @@ export class AuthService {
     return apiMethods.get<{
       webClientId: string | null;
       iosClientId: string | null;
+      testLoginEnabled?: boolean;
     }>('/api/auth/config');
   }
 
@@ -42,6 +43,15 @@ export class AuthService {
     const { user, ...next } = await apiMethods.post<Tokens & { user: Account }>(
       '/api/auth/google',
       { idToken },
+    );
+    await this.storeTokens(next);
+    return user;
+  }
+
+  async signInWithTestAccount(account: 'a' | 'b', key: string) {
+    const { user, ...next } = await apiMethods.post<Tokens & { user: Account }>(
+      '/api/auth/test',
+      { account, key },
     );
     await this.storeTokens(next);
     return user;

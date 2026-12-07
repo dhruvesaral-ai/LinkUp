@@ -31,10 +31,16 @@ Frontend API calls live in `src/services`. Endpoint classes share the HTTP metho
 
 - Start `vibelo-backend` with PostgreSQL and apply its migrations. The API reference is at `/docs`.
 - Set `GOOGLE_WEB_CLIENT_ID` in the backend. Register the Android OAuth client with application ID `com.vibelo` and the build's signing SHA-1. For iOS, set `GOOGLE_IOS_CLIENT_ID` in the backend and `GOOGLE_IOS_REVERSED_CLIENT_ID` as an Xcode build setting. Use the same iOS bundle ID in Google Cloud and Xcode.
-- For Android development on a USB-connected phone, run `adb reverse tcp:3000 tcp:3000` after connecting the phone. The debug app uses `http://127.0.0.1:3000`. Set the HTTPS backend origin in `src/services/config.ts` for release builds.
+- For Android development against a local backend, set the origin in `src/services/config.ts` to `http://127.0.0.1:3000` and run `adb reverse tcp:3000 tcp:3000` on each USB-connected phone. Use the hosted HTTPS origin when building an APK for testers.
 - Rebuild the app after installing its native dependencies. For voice, set the Agora App ID and certificate in the backend. Grant microphone access and open the Calls tab on the invited creator's device.
 
 Checkout, photo uploads, video calls, and creator payouts need their own backend APIs.
+
+### Test with a shared Android APK
+
+Build the APK against a hosted HTTPS backend with test sign-in enabled and its test accounts seeded. Share the APK and give testers the backend's test access key privately. Testers can connect from their own devices without USB or Metro.
+
+On the welcome screen, enter the backend's test access key below **Continue with Google**. Choose **Use test account A** on one device and **Use test account B** on the other. For voice testing, open **Calls** on the receiving device before starting the call.
 
 # Getting Started
 

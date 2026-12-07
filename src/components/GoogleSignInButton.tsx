@@ -5,20 +5,21 @@ import { colors, radii, shadow, space, type } from '../theme/tokens';
 type Props = {
   onPress: () => void;
   loading?: boolean;
+  disabled?: boolean;
 };
 
-export function GoogleSignInButton({ onPress, loading }: Props) {
+export function GoogleSignInButton({ onPress, loading, disabled }: Props) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Continue with Google"
-      accessibilityState={{ disabled: loading }}
-      disabled={loading}
+      accessibilityState={{ disabled: loading || disabled }}
+      disabled={loading || disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.base,
         pressed && styles.pressed,
-        loading && styles.disabled,
+        (loading || disabled) && styles.disabled,
       ]}>
       <View style={styles.mark} accessibilityElementsHidden>
         <Text style={styles.markLetter}>G</Text>
