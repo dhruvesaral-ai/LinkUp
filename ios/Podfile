@@ -21,6 +21,7 @@ prepare_react_native_project!
 setup_permissions([
   'LocationWhenInUse',
   'Microphone',
+  'Notifications',
 ])
 
 linkage = ENV['USE_FRAMEWORKS']

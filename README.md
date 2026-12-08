@@ -36,12 +36,6 @@ Frontend API calls live in `src/services`. Endpoint classes share the HTTP metho
 
 Checkout, photo uploads, video calls, and creator payouts need their own backend APIs.
 
-### Test with a shared Android APK
-
-Build the APK against a hosted HTTPS backend with test sign-in enabled and its test accounts seeded. Share the APK and give testers the backend's test access key privately. Testers can connect from their own devices without USB or Metro.
-
-On the welcome screen, enter the backend's test access key below **Continue with Google**. Choose **Use test account A** on one device and **Use test account B** on the other. For voice testing, open **Calls** on the receiving device before starting the call.
-
 # Getting Started
 
 > **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "700454887688",
+    "project_id": "vibelo-3d7c1",
+    "storage_bucket": "vibelo-3d7c1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:700454887688:android:84550d5a5b102306a8ccbd",
+        "android_client_info": {
+          "package_name": "com.vibelo"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBfirZ70tfMcYes1mrHfwUxzxAYsAL0aO0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

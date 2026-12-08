@@ -16,6 +16,7 @@ export class AuthService {
   private refreshing: Promise<Tokens> | null = null;
   private sessionGeneration = 0;
   private readonly sessionListeners = new Set<() => void>();
+  private readonly beforeSignOutListeners = new Set<() => Promise<void>>();
 
   readonly http = createApiMethods(
     async <T>(...args: Parameters<typeof request>): Promise<T> => {
@@ -35,7 +36,6 @@ export class AuthService {
     return apiMethods.get<{
       webClientId: string | null;
       iosClientId: string | null;
-      testLoginEnabled?: boolean;
     }>('/api/auth/config');
   }
 
@@ -43,15 +43,6 @@ export class AuthService {
     const { user, ...next } = await apiMethods.post<Tokens & { user: Account }>(
       '/api/auth/google',
       { idToken },
-    );
-    await this.storeTokens(next);
-    return user;
-  }
-
-  async signInWithTestAccount(account: 'a' | 'b', key: string) {
-    const { user, ...next } = await apiMethods.post<Tokens & { user: Account }>(
-      '/api/auth/test',
-      { account, key },
     );
     await this.storeTokens(next);
     return user;
@@ -70,6 +61,9 @@ export class AuthService {
 
   async signOut() {
     await this.refreshing?.catch(() => undefined);
+    await Promise.allSettled(
+      [...this.beforeSignOutListeners].map(listener => listener()),
+    );
     const token = this.tokens?.refreshToken;
     try {
       if (token) {
@@ -80,6 +74,13 @@ export class AuthService {
     } finally {
       await this.clearSession();
     }
+  }
+
+  onBeforeSignOut(listener: () => Promise<void>) {
+    this.beforeSignOutListeners.add(listener);
+    return () => {
+      this.beforeSignOutListeners.delete(listener);
+    };
   }
 
   onSessionLost(listener: () => void) {

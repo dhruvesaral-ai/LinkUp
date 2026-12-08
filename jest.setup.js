@@ -35,3 +35,22 @@ jest.mock('react-native-reanimated', () => {
 });
 
 jest.mock('react-native-vector-icons/Feather', () => 'Icon');
+
+jest.mock('@react-native-firebase/messaging', () => ({
+  getMessaging: jest.fn(() => ({})),
+  getToken: jest.fn(async () => 'test-fcm-token'),
+  onTokenRefresh: jest.fn(() => () => {}),
+  onMessage: jest.fn(() => () => {}),
+  onNotificationOpenedApp: jest.fn(() => () => {}),
+  getInitialNotification: jest.fn(async () => null),
+  registerDeviceForRemoteMessages: jest.fn(async () => undefined),
+  setBackgroundMessageHandler: jest.fn(),
+}));
+
+jest.mock('react-native-permissions', () => ({
+  RESULTS: { GRANTED: 'granted', LIMITED: 'limited', DENIED: 'denied' },
+  requestNotifications: jest.fn(async () => ({
+    status: 'granted',
+    settings: {},
+  })),
+}));
