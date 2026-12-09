@@ -5,10 +5,11 @@ const emptyDraft: OnboardingDraft = {
   signedInWithGoogle: false,
   location: undefined,
   locationSkipped: false,
-  gender: null,
+  gender: 'woman',
   displayName: '',
-  dateOfBirth: '',
+  dateOfBirth: '1999-08-14',
   avatarUri: undefined,
+  languages: ['English', 'Hindi'],
 };
 
 type Ctx = {

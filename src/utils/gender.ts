@@ -14,6 +14,7 @@ const LABELS: Record<Gender, string> = {
   woman: 'woman',
   man: 'man',
   'non-binary': 'non-binary',
+  other: 'other',
   'prefer-not-to-say': 'prefer not to say',
 };
 
@@ -39,6 +40,7 @@ export function genderHomeCardTheme(gender: Gender): GenderHomeCardTheme {
         subtleColor: colors.ink2,
       };
     case 'non-binary':
+    case 'other':
       return {
         fill: 'ink',
         nameColor: colors.accent2,

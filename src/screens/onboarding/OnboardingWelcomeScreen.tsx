@@ -1,29 +1,51 @@
-import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React, { useRef, useState } from 'react';
 import {
   GoogleSignin,
   isSuccessResponse,
 } from '@react-native-google-signin/google-signin';
-import { authService } from '../../services/auth.service';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import React, { useRef, useState } from 'react';
+import {
+  Alert,
+  Image,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
-import { OnboardingChrome } from '../../components/OnboardingChrome';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
-import { StickerCard } from '../../components/StickerCard';
+import { SystemStateView } from '../../components/system/SystemStateView';
 import { VibeloLogo } from '../../components/VibeloLogo';
 import { useOnboarding } from '../../context/OnboardingContext';
 import { useProfileContext } from '../../context/ProfileContext';
-import { OnboardingStackParamList } from '../../navigation/onboardingTypes';
-import { colors, space, type } from '../../theme/tokens';
+import { MOCK_CREATORS } from '../../data/mockCreators';
+import type { OnboardingStackParamList } from '../../navigation/onboardingTypes';
+import { authService } from '../../services/auth.service';
+import { colors, radii, space, typography } from '../../theme/tokens';
 
 type Props = NativeStackScreenProps<OnboardingStackParamList, 'Welcome'>;
+
+const COLLAGE = {
+  topLeft: MOCK_CREATORS[0].photos[0],
+  bottomLeft: MOCK_CREATORS[3].photos[0],
+  topRight: MOCK_CREATORS[1].photos[0],
+  bottomRight: MOCK_CREATORS[2].photos[0],
+};
 
 export function OnboardingWelcomeScreen({ navigation }: Props) {
   const { setSignedIn } = useOnboarding();
   const { account, acceptAccount, error: restoreError } = useProfileContext();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
+  const [signInFailedOpen, setSignInFailedOpen] = useState(false);
   const signingIn = useRef(false);
+
+  const continuePreview = () => {
+    setError(undefined);
+    navigation.navigate('Location');
+  };
 
   const continueWithGoogle = async () => {
     if (signingIn.current) return;
@@ -33,10 +55,12 @@ export function OnboardingWelcomeScreen({ navigation }: Props) {
     try {
       if (!account) {
         const { webClientId, iosClientId } = await authService.googleConfig();
-        if (!webClientId)
+        if (!webClientId) {
           throw new Error('Google sign-in is not configured on the backend.');
-        if (Platform.OS === 'ios' && !iosClientId)
+        }
+        if (Platform.OS === 'ios' && !iosClientId) {
           throw new Error('Google sign-in for iOS is not configured.');
+        }
         GoogleSignin.configure({
           webClientId,
           iosClientId: iosClientId ?? undefined,
@@ -44,8 +68,9 @@ export function OnboardingWelcomeScreen({ navigation }: Props) {
         await GoogleSignin.hasPlayServices();
         const result = await GoogleSignin.signIn();
         if (!isSuccessResponse(result)) return;
-        if (!result.data.idToken)
+        if (!result.data.idToken) {
           throw new Error('Google did not return an ID token.');
+        }
         const user = await authService.exchangeGoogleToken(result.data.idToken);
         await acceptAccount(user);
         if (user.onboardingCompletedAt) return;
@@ -53,11 +78,12 @@ export function OnboardingWelcomeScreen({ navigation }: Props) {
       setSignedIn();
       navigation.navigate('Location');
     } catch (cause) {
-      setError(
+      const message =
         cause instanceof Error
           ? cause.message
-          : 'Could not sign in with Google.',
-      );
+          : 'Could not sign in with Google.';
+      setError(message);
+      setSignInFailedOpen(true);
     } finally {
       signingIn.current = false;
       setLoading(false);
@@ -67,84 +93,190 @@ export function OnboardingWelcomeScreen({ navigation }: Props) {
   return (
     <ScreenSafeArea
       edges={['top', 'bottom', 'left', 'right']}
-      style={styles.screen}
-    >
-      <OnboardingChrome step={1} total={4} />
+      style={styles.screen}>
+      <ScrollView
+        contentContainerStyle={styles.container}
+        showsVerticalScrollIndicator={false}>
+        <View style={styles.brandHeader}>
+          <VibeloLogo variant="compact" />
+        </View>
 
-      <VibeloLogo width={220} style={styles.logo} />
+        <View style={styles.collage}>
+          <View style={styles.collageCol}>
+            <View style={[styles.photoTile, styles.ratioTall]}>
+              <Image
+                source={{ uri: COLLAGE.topLeft }}
+                style={styles.photo}
+                resizeMode="cover"
+              />
+            </View>
+            <View style={[styles.photoTile, styles.ratioWide]}>
+              <Image
+                source={{ uri: COLLAGE.bottomLeft }}
+                style={styles.photo}
+                resizeMode="cover"
+              />
+            </View>
+          </View>
 
-      <View style={styles.hero}>
-        <Text style={styles.headline}>People near you, one wave away</Text>
-        <Text style={styles.lead}>
-          Vibelo helps you chat or call when you are in the same place — no
-          endless scrolling.
-        </Text>
-      </View>
+          <View style={[styles.collageCol, styles.collageColOffset]}>
+            <View style={[styles.photoTile, styles.ratioWide]}>
+              <Image
+                source={{ uri: COLLAGE.topRight }}
+                style={styles.photo}
+                resizeMode="cover"
+              />
+            </View>
+            <View style={[styles.photoTile, styles.ratioTall]}>
+              <Image
+                source={{ uri: COLLAGE.bottomRight }}
+                style={styles.photo}
+                resizeMode="cover"
+              />
+            </View>
+          </View>
+        </View>
 
-      <StickerCard fill="lime" tilt={-3} style={styles.sticker}>
-        <Text style={styles.stickerLine}>wave, match, talk</Text>
-      </StickerCard>
+        <View style={styles.footer}>
+          <View style={styles.copy}>
+            <Text style={[typography.displayLg, styles.headline]}>
+              Good conversations start here.
+            </Text>
+            <Text style={[typography.bodyMd, styles.supporting]}>
+              Meet new people, share your thoughts and find someone who gets
+              your vibe.
+            </Text>
+          </View>
 
-      <View style={styles.actions}>
-        <GoogleSignInButton loading={loading} onPress={continueWithGoogle} />
-        {error || restoreError ? (
-          <Text accessibilityRole="alert" style={styles.fine}>
-            {error ?? restoreError}
+          <GoogleSignInButton loading={loading} onPress={continueWithGoogle} />
+
+          {error || restoreError ? (
+            <Text accessibilityRole="alert" style={[typography.bodySm, styles.errorText]}>
+              {error ?? restoreError}
+            </Text>
+          ) : null}
+
+          <Text style={[typography.bodySm, styles.legal]}>
+            By continuing, you agree to Vibelo&apos;s{' '}
+            <Text
+              style={styles.legalLink}
+              onPress={() =>
+                Alert.alert(
+                  'Terms of Service',
+                  'Terms of Service will be linked here.',
+                )
+              }>
+              Terms of Service
+            </Text>{' '}
+            and{' '}
+            <Text
+              style={styles.legalLink}
+              onPress={() =>
+                Alert.alert(
+                  'Privacy Policy',
+                  'Privacy Policy will be linked here.',
+                )
+              }>
+              Privacy Policy
+            </Text>
+            .
           </Text>
-        ) : null}
-      </View>
+        </View>
+      </ScrollView>
+
+      <Modal
+        visible={signInFailedOpen}
+        animationType="slide"
+        onRequestClose={() => setSignInFailedOpen(false)}>
+        <SystemStateView
+          kind="sign_in_failed"
+          onBack={() => setSignInFailedOpen(false)}
+          onPrimary={() => {
+            setSignInFailedOpen(false);
+            continueWithGoogle().catch(() => {});
+          }}
+          onSecondary={() => setSignInFailedOpen(false)}
+          onTertiary={() => {
+            setSignInFailedOpen(false);
+            continuePreview();
+          }}
+        />
+      </Modal>
     </ScreenSafeArea>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
-    backgroundColor: colors.paper,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.lg,
-    gap: space.xl,
+    backgroundColor: colors.surface,
+  },
+  container: {
+    flexGrow: 1,
     justifyContent: 'space-between',
-  },
-  logo: {
-    alignSelf: 'center',
-    marginTop: space.sm,
-  },
-  hero: {
-    gap: space.md,
+    paddingHorizontal: space.pageMargin,
     paddingTop: space.md,
+    paddingBottom: space.lg,
+    gap: space.lg,
   },
-  headline: {
-    fontFamily: type.display,
-    fontSize: 40,
-    lineHeight: 44,
-    color: colors.ink,
-    maxWidth: 340,
+  brandHeader: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  lead: {
-    fontFamily: type.body,
-    fontSize: 17,
-    lineHeight: 25,
-    color: colors.ink2,
-    maxWidth: 320,
-  },
-  sticker: {
-    alignSelf: 'flex-start',
-    transform: [{ rotate: '-2deg' }],
-  },
-  stickerLine: {
-    fontFamily: type.display,
-    fontSize: 20,
-    color: colors.ink,
-  },
-  actions: {
+  collage: {
+    flexDirection: 'row',
     gap: space.sm,
   },
-  fine: {
-    fontFamily: type.body,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.muted,
+  collageCol: {
+    flex: 1,
+    gap: space.sm,
+  },
+  collageColOffset: {
+    paddingTop: space.md,
+  },
+  photoTile: {
+    borderRadius: radii.xl,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceSecondary,
+  },
+  ratioTall: {
+    aspectRatio: 4 / 5,
+  },
+  ratioWide: {
+    aspectRatio: 4 / 3,
+  },
+  photo: {
+    width: '100%',
+    height: '100%',
+  },
+  footer: {
+    gap: space.md,
+  },
+  copy: {
+    gap: space.sm,
+    alignItems: 'center',
+  },
+  headline: {
+    color: colors.onSurface,
+    textAlign: 'center',
+  },
+  supporting: {
+    color: colors.onSurfaceVariant,
+    textAlign: 'center',
+  },
+  errorText: {
+    color: colors.error,
+    textAlign: 'center',
+  },
+  legal: {
+    color: colors.onSurfaceVariant,
     textAlign: 'center',
     paddingHorizontal: space.sm,
+  },
+  legalLink: {
+    color: colors.onSurface,
+    textDecorationLine: 'underline',
+    fontWeight: '500',
   },
 });

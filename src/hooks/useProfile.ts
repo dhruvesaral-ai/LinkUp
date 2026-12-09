@@ -13,6 +13,7 @@ const genders = {
   woman: 'WOMAN',
   man: 'MAN',
   'non-binary': 'NON_BINARY',
+  other: 'NON_BINARY',
   'prefer-not-to-say': 'PREFER_NOT_TO_SAY',
 } as const;
 const fromGender = {
@@ -25,10 +26,14 @@ type LocalProfile = Pick<UserProfile, 'avatarUri' | 'location'>;
 
 export function useProfile() {
   const [account, setAccount] = useState<Account | null>(null);
+  const [previewProfile, setPreviewProfile] = useState<UserProfile | null>(null);
   const [local, setLocal] = useState<LocalProfile>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
-  const clearProfile = useCallback(() => authService.signOut(), []);
+  const clearProfile = useCallback(async () => {
+    setPreviewProfile(null);
+    await authService.signOut();
+  }, []);
 
   const acceptAccount = useCallback(async (next: Account | null) => {
     setLocal({});
@@ -99,6 +104,11 @@ export function useProfile() {
     setAccount(user);
   }, []);
 
+  const completePreviewOnboarding = useCallback((next: UserProfile) => {
+    setError(undefined);
+    setPreviewProfile(next);
+  }, []);
+
   const updateCreator = useCallback(
     async (payload: UpdateCreatorPayload) => {
       if (!account) return;
@@ -121,7 +131,8 @@ export function useProfile() {
   );
 
   const profile: UserProfile | null =
-    account?.onboardingCompletedAt &&
+    previewProfile ??
+    (account?.onboardingCompletedAt &&
     account.displayName &&
     account.dateOfBirth &&
     account.gender
@@ -147,7 +158,7 @@ export function useProfile() {
               }
             : undefined,
         }
-      : null;
+      : null);
 
   return {
     account,
@@ -157,6 +168,7 @@ export function useProfile() {
     refresh,
     acceptAccount,
     saveProfile,
+    completePreviewOnboarding,
     updateCreator,
     updateProfile,
     clearProfile,

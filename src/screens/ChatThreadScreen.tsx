@@ -1,401 +1,983 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
-  FlatList,
+  Image,
   KeyboardAvoidingView,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { ApiError } from '../services/api-method';
-import { chatService, createClientMessageId, type Message } from '../services/chat.service';
-import { pricingService, type Price } from '../services/pricing.service';
-import { voiceCallService } from '../services/voice-call.service';
-import { ChatMessageBubble } from '../components/ChatMessageBubble';
-import { PrimaryButton } from '../components/PrimaryButton';
-import { PricingModal, type PricingModalReason } from '../components/PricingModal';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Feather from 'react-native-vector-icons/Feather';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { BlockConfirmationSheet } from '../components/chat/BlockConfirmationSheet';
+import { ChatOptionsSheet } from '../components/chat/ChatOptionsSheet';
+import { FirstPaidMessageSheet } from '../components/chat/FirstPaidMessageSheet';
+import { InsufficientCoinsSheet } from '../components/chat/InsufficientCoinsSheet';
+import { PhotoAttachmentSheet } from '../components/chat/PhotoAttachmentSheet';
+import { CreatorVerificationSheet } from '../components/safety/CreatorVerificationSheet';
+import { ReportCreatorSheet } from '../components/safety/ReportCreatorSheet';
+import { VideoCallConfirmationSheet } from '../components/video/VideoCallConfirmationSheet';
+import { VoiceCallConfirmationSheet } from '../components/voice/VoiceCallConfirmationSheet';
+import { CoinBalancePill } from '../components/CoinBalancePill';
+import { IconCircleButton } from '../components/IconCircleButton';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
-import { useProfileContext } from '../context/ProfileContext';
+import { VerifiedBadge } from '../components/VerifiedBadge';
+import { useChatContext } from '../context/ChatContext';
+import { useProfileSettings } from '../context/ProfileSettingsContext';
+import { useWallet } from '../context/WalletContext';
+import { findMockCreator } from '../data/mockCreators';
 import type { RootStackParamList } from '../navigation/types';
-import { colors, radii, space, type } from '../theme/tokens';
+import { colors, radii, space, typography } from '../theme/tokens';
+import { pickProfilePhoto, takeProfilePhoto } from '../utils/profileMedia';
+import { launchVideoCallFlow } from '../utils/videoCallLaunch';
+import { launchVoiceCallFlow } from '../utils/voiceCallLaunch';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ChatThread'>;
 
-const priceLabel = (price: Price) => `₹${price.amountPaise / 100}`;
+export function ChatThreadScreen({ navigation, route }: Props) {
+  const {
+    chatId: rawChatId,
+    peerId,
+    peerName,
+    peerAvatarUri,
+    peerVerified,
+    peerStatus,
+  } = route.params;
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const { balance } = useWallet();
+  const { blockCreatorAccount } = useProfileSettings();
+  const {
+    conversations,
+    messagesByChat,
+    sendTextMessage,
+    retryFailedMessage,
+    markThreadRead,
+    toggleMuteThread,
+    clearThreadMessages,
+    blockCreator,
+    ensureConversationForCreator,
+  } = useChatContext();
 
-export function ChatThreadScreen(props: Props) {
-  return <ChatThread key={props.route.params.chatId} {...props} />;
-}
-
-function ChatThread({ navigation, route }: Props) {
-  const { chatId, peerId, peerName, creatorId, peerIsCreator } = route.params;
-  const { account } = useProfileContext();
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [access, setAccess] = useState<Awaited<ReturnType<typeof chatService.getConversation>>>();
-  const [prices, setPrices] = useState<Price[]>([]);
-  const [plansReason, setPlansReason] = useState<PricingModalReason | null>(null);
-  const [draft, setDraft] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [calling, setCalling] = useState(false);
-  const [error, setError] = useState<string>();
-  const pending = useRef<{ id: string; text: string } | null>(null);
-  const paging = useRef(false);
-  const bottomSequence = useRef(0);
-  const latestCommitted = useRef<{ id: string; sequence: number } | null>(null);
-
-  const merge = useCallback((next: Message[]) => {
-    setMessages(current => {
-      const unique = new Map(
-        [...current, ...next].map(message => [message.id, message]),
-      );
-      return [...unique.values()].sort((a, b) => b.sequence - a.sequence);
-    });
-  }, []);
+  const creator = useMemo(
+    () => findMockCreator(peerId, peerName),
+    [peerId, peerName],
+  );
+  const chatId = rawChatId || `chat-${creator.id}`;
+  const conversation = useMemo(
+    () => conversations.find(item => item.id === chatId),
+    [chatId, conversations],
+  );
 
   useEffect(() => {
-    let active = true;
-    const load = async () => {
-      try {
-        let last = latestCommitted.current;
-        if (!last) {
-          const first = await chatService.listMessages(chatId);
-          if (!active) return;
-          merge(first.messages);
-          setCursor(first.nextCursor);
-          latestCommitted.current = first.messages[0] ?? null;
-        } else {
-          let next: string | null = last.id;
-          while (next && active) {
-            const page = await chatService.listMessages(chatId, {
-              direction: 'after',
-              id: next,
-            });
-            if (!active) return;
-            merge(page.messages);
-            last = page.messages.at(-1) ?? last;
-            next = page.nextCursor;
-          }
-          latestCommitted.current = last;
-        }
-        const state = await chatService.getConversation(chatId);
-        if (active) {
-          setAccess(state);
-          setError(undefined);
-        }
-      } catch (cause) {
-        if (active)
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : 'Could not load this conversation.',
-          );
-      }
-    };
-    void load();
-    void pricingService.getOffers(creatorId).then(
-      result => {
-        if (active) setPrices(result.offers);
-      },
-      () => {},
-    );
-    const close = chatService.openSocket(
-      message => {
-        if (message.conversationId === chatId) merge([message]);
-      },
-      () => {
-        void load();
-      },
-    );
-    const refreshAccess = setInterval(() => {
-      void chatService.getConversation(chatId).then(
-        state => {
-          if (active) setAccess(state);
+    markThreadRead(chatId);
+  }, [chatId, markThreadRead]);
+
+  const displayName = peerName || conversation?.peerName || creator.fullName;
+  const avatarUri =
+    peerAvatarUri ?? conversation?.peerAvatarUri ?? creator.photos[0];
+  const isVerified =
+    peerVerified ?? conversation?.peerVerified ?? creator.isVerified;
+  const status = peerStatus ?? conversation?.peerStatus ?? creator.status;
+  const isOffline = status === 'offline';
+
+  const messages = useMemo(
+    () =>
+      messagesByChat[chatId] ?? [
+        {
+          id: 'welcome-1',
+          sender: 'creator' as const,
+          text: "Hey! Glad you stopped by. How's your day going?",
+          timeLabel: 'Just now',
         },
-        () => {},
-      );
-    }, 15_000);
-    return () => {
-      active = false;
-      close();
-      clearInterval(refreshAccess);
-    };
-  }, [chatId, creatorId, merge]);
+      ],
+    [chatId, messagesByChat],
+  );
 
-  const loadOlder = async () => {
-    if (
-      !cursor ||
-      paging.current ||
-      messages.at(-1)?.sequence === bottomSequence.current
-    )
+  const [draft, setDraft] = useState('');
+  const [focused, setFocused] = useState(false);
+  const [pendingFirstMessage, setPendingFirstMessage] = useState<string | null>(
+    null,
+  );
+  const [attachSheetOpen, setAttachSheetOpen] = useState(false);
+  const [insufficientOpen, setInsufficientOpen] = useState(false);
+  const [insufficientContext, setInsufficientContext] = useState<
+    'message' | 'voice' | 'video'
+  >('message');
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [blockOpen, setBlockOpen] = useState(false);
+  const [reportSheetOpen, setReportSheetOpen] = useState(false);
+  const [verifySheetOpen, setVerifySheetOpen] = useState(false);
+  const [voiceConfirmOpen, setVoiceConfirmOpen] = useState(false);
+  const [videoConfirmOpen, setVideoConfirmOpen] = useState(false);
+
+  const startVoiceCall = () => {
+    setVoiceConfirmOpen(false);
+    if (balance < creator.rates.voiceCoinsPerMin) {
+      setInsufficientContext('voice');
+      setInsufficientOpen(true);
       return;
-    paging.current = true;
-    try {
-      const result = await chatService.listMessages(chatId, {
-        direction: 'before',
-        id: cursor,
-      });
-      merge(result.messages);
-      setCursor(result.nextCursor);
-      bottomSequence.current = messages.at(-1)?.sequence ?? 0;
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : 'Could not load earlier messages.',
-      );
-    } finally {
-      paging.current = false;
     }
+    launchVoiceCallFlow(navigation, creator, displayName).catch(() => {});
   };
 
-  const send = async () => {
+  const startVideoCall = () => {
+    setVideoConfirmOpen(false);
+    if (balance < creator.rates.videoCoinsPerMin) {
+      setInsufficientContext('video');
+      setInsufficientOpen(true);
+      return;
+    }
+    launchVideoCallFlow(navigation, creator, displayName).catch(() => {});
+  };
+
+  const dispatchMessage = (text: string) => {
+    ensureConversationForCreator(creator.id);
+    const result = sendTextMessage(chatId, text, creator.rates.chatCoins);
+    if (!result.ok) {
+      setInsufficientContext('message');
+      setInsufficientOpen(true);
+      return;
+    }
+    setDraft('');
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 40);
+  };
+
+  const handleSendPress = () => {
     const text = draft.trim();
-    if (!text || busy) return;
-    const attempt =
-      pending.current?.text === text
-        ? pending.current
-        : { id: createClientMessageId(), text };
-    pending.current = attempt;
-    setBusy(true);
-    setError(undefined);
-    try {
-      const { message, access: updatedAccess } = await chatService.sendMessage(chatId, attempt.id, text);
-      merge([message]);
-      pending.current = null;
-      setDraft('');
-      setAccess(current => current ? { ...current, ...updatedAccess } : current);
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 402) {
-        setAccess(current =>
-          current
-            ? { ...current, canSend: false, freeMessagesRemaining: 0, passExpiresAt: null }
-            : current,
-        );
-        setPlansReason('chat-locked');
-      }
-      setError(
-        cause instanceof Error ? cause.message : 'Could not send your message.',
-      );
-    } finally {
-      setBusy(false);
+    if (!text) return;
+
+    if (balance < creator.rates.chatCoins) {
+      setInsufficientOpen(true);
+      return;
     }
+
+    if (conversation && !conversation.hasSentPaidMessage) {
+      setPendingFirstMessage(text);
+      return;
+    }
+
+    dispatchMessage(text);
   };
 
-  const voice = prices.find(item => item.product === 'VOICE');
-  const openPlans = async (reason: PricingModalReason = 'plans') => {
-    setPlansReason(reason);
-    try {
-      const { offers } = await pricingService.getOffers(creatorId);
-      setPrices(offers);
-    } catch {
-      /* PricingModal falls back to default rates when offline. */
-    }
+  const handlePhotoChoice = async (source: 'camera' | 'gallery') => {
+    setAttachSheetOpen(false);
+    const uri =
+      source === 'camera' ? await takeProfilePhoto() : await pickProfilePhoto();
+    if (!uri) return;
+    ensureConversationForCreator(creator.id);
+    navigation.navigate('SendPhotoPreview', {
+      chatId,
+      peerId: creator.id,
+      peerName: displayName,
+      photoUri: uri,
+      photoCoins: creator.rates.photoCoins,
+    });
   };
-  const invite = async () => {
-    setCalling(true);
-    try {
-      const { call } = await voiceCallService.invite(peerId);
-      navigation.navigate('VoiceCall', { callId: call.id, peerName });
-    } catch (cause) {
-      Alert.alert(
-        'Could not start call',
-        cause instanceof Error ? cause.message : undefined,
-      );
-    } finally {
-      setCalling(false);
-    }
+
+  const openProfile = () => {
+    navigation.navigate('CreatorProfile', {
+      creatorId: creator.id,
+      creator: { ...creator, status },
+    });
   };
 
   return (
-    <ScreenSafeArea
-      edges={['top', 'bottom', 'left', 'right']}
-      style={styles.screen}
-    >
+    <ScreenSafeArea edges={['top', 'left', 'right']} style={styles.screen}>
       <KeyboardAvoidingView
-        style={styles.screen}
-        behavior="padding"
-      >
-        <View style={styles.bar}>
-          <PrimaryButton
-            variant="ghost"
-            label="Back"
-            onPress={navigation.goBack}
-          />
-          <Text style={styles.title} numberOfLines={1}>
-            {peerName}
-          </Text>
-        </View>
-        <View style={styles.bar}>
-          <PrimaryButton
-            variant="ghost"
-            label="Plans"
-            onPress={() => {
-              void openPlans('plans');
-            }}
-          />
-          {peerIsCreator ? (
-            <PrimaryButton
-              variant="ghost"
-              loading={calling}
-              label={voice ? `Voice · ${priceLabel(voice)}/min` : 'Voice'}
-              onPress={() => {
-                void invite();
-              }}
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <IconCircleButton
+              icon="arrow-left"
+              accessibilityLabel="Back to Chats"
+              onPress={() => navigation.goBack()}
             />
-          ) : null}
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`View ${displayName} profile`}
+              onPress={openProfile}
+              style={styles.peerIdentity}>
+              <View style={styles.avatarWrap}>
+                <Image
+                  source={{ uri: avatarUri }}
+                  style={styles.avatar}
+                  resizeMode="cover"
+                />
+                {!isOffline ? (
+                  <View
+                    style={[
+                      styles.onlineDot,
+                      {
+                        backgroundColor:
+                          status === 'online'
+                            ? colors.success
+                            : colors.primaryDark,
+                      },
+                    ]}
+                  />
+                ) : null}
+              </View>
+
+              <View style={styles.peerMeta}>
+                <View style={styles.peerNameRow}>
+                  <Text
+                    numberOfLines={1}
+                    style={[typography.labelLg, styles.peerName]}>
+                    {displayName}
+                  </Text>
+                  {isVerified ? (
+                    <VerifiedBadge
+                      size={16}
+                      onPress={() => setVerifySheetOpen(true)}
+                    />
+                  ) : null}
+                </View>
+                <Text style={[typography.bodySm, styles.peerStatus]}>
+                  {status === 'online'
+                    ? 'Online'
+                    : status === 'on_call'
+                    ? 'On call'
+                    : 'Offline · Replies later'}
+                </Text>
+              </View>
+            </Pressable>
+          </View>
+
+          <View style={styles.headerRight}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                isOffline
+                  ? 'Voice call unavailable while offline'
+                  : `Voice call ${creator.firstName}`
+              }
+              disabled={isOffline}
+              onPress={() => setVoiceConfirmOpen(true)}
+              style={[styles.headerAction, isOffline && styles.headerActionDisabled]}>
+              <Feather
+                name="phone"
+                size={20}
+                color={isOffline ? colors.muted : colors.onSurface}
+              />
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                isOffline
+                  ? 'Video call unavailable while offline'
+                  : `Video call ${creator.firstName}`
+              }
+              disabled={isOffline}
+              onPress={() => setVideoConfirmOpen(true)}
+              style={[styles.headerAction, isOffline && styles.headerActionDisabled]}>
+              <Feather
+                name="video"
+                size={20}
+                color={isOffline ? colors.muted : colors.onSurface}
+              />
+            </Pressable>
+
+            <IconCircleButton
+              icon="more-vertical"
+              bordered={false}
+              accessibilityLabel="Chat options"
+              onPress={() => setOptionsOpen(true)}
+            />
+          </View>
         </View>
-        {access ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              void openPlans(access.canSend ? 'plans' : 'chat-locked');
-            }}
-            style={({ pressed }) => [
-              styles.planBanner,
-              pressed && styles.planBannerPressed,
-            ]}>
-            <View style={styles.planBannerCopy}>
-              <Text style={styles.planBannerTitle}>
-                {access.freeMessagesRemaining > 0
-                  ? `${access.freeMessagesRemaining} free ${access.freeMessagesRemaining === 1 ? 'message' : 'messages'} left`
-                  : access.canSend ? 'Chat pass active' : 'Chat pass required'}
-              </Text>
-              <Text style={styles.planBannerSub}>
-                {access.freeMessagesRemaining > 0
-                  ? 'A chat pass is required after your free messages.'
-                  : 'View chat plans and rates'}
+
+        {isOffline ? (
+          <View style={styles.offlineBanner}>
+            <Feather
+              name="clock"
+              size={18}
+              color={colors.onPrimaryLight}
+            />
+            <Text style={[typography.bodySm, styles.offlineBannerText]}>
+              {creator.firstName} is currently offline. Paid messages are
+              delivered right away and they&apos;ll reply when back online.
+            </Text>
+          </View>
+        ) : null}
+
+        <ScrollView
+          ref={scrollRef}
+          style={styles.messagesList}
+          contentContainerStyle={styles.messagesContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          <View style={styles.dateSeparatorWrap}>
+            <View style={styles.dateSeparator}>
+              <Text style={[typography.labelSm, styles.dateSeparatorText]}>
+                Today
               </Text>
             </View>
-            <Text style={styles.planBannerAction}>Plans</Text>
-          </Pressable>
-        ) : null}
-        {error ? (
-          <Text accessibilityRole="alert" style={styles.notice}>
-            {error}
-          </Text>
-        ) : null}
-        <FlatList
-          style={styles.messageList}
-          data={messages}
-          inverted
-          keyboardShouldPersistTaps="handled"
-          keyExtractor={item => item.id}
-          contentContainerStyle={styles.messages}
-          onEndReached={() => {
-            void loadOlder();
-          }}
-          renderItem={({ item }) => (
-            <ChatMessageBubble
-              message={{
-                id: item.id,
-                fromMe: item.senderId === account?.id,
-                kind: 'text',
-                body: item.text,
-                sentAt: item.createdAt,
-              }}
+          </View>
+
+          {messages.map(item => {
+            const isUser = item.sender === 'user';
+
+            if (item.photoUri) {
+              const bubbleStyle = isUser
+                ? styles.photoBubbleOutgoing
+                : styles.photoBubble;
+              return (
+                <View
+                  key={item.id}
+                  style={isUser ? styles.outgoingRow : styles.incomingRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="View photo full screen"
+                    onPress={() =>
+                      navigation.navigate('ReceivedPhotoViewer', {
+                        senderName: isUser ? 'You' : displayName,
+                        senderAvatarUri: avatarUri,
+                        senderVerified: !isUser && isVerified,
+                        photoUri: item.photoUri!,
+                        timestamp: `Today, ${item.timeLabel}`,
+                        caption: item.text,
+                      })
+                    }
+                    style={bubbleStyle}>
+                    <Image
+                      source={{ uri: item.photoUri }}
+                      style={styles.bubblePhoto}
+                      resizeMode="cover"
+                    />
+                    <View style={styles.photoCaptionWrap}>
+                      {item.text ? (
+                        <Text
+                          style={[
+                            typography.bodyMd,
+                            isUser ? styles.outgoingText : styles.incomingText,
+                          ]}>
+                          {item.text}
+                        </Text>
+                      ) : null}
+                      <Text
+                        style={[
+                          typography.bodySm,
+                          isUser ? styles.outgoingTime : styles.incomingTime,
+                        ]}>
+                        {item.timeLabel}
+                      </Text>
+                    </View>
+                  </Pressable>
+                </View>
+              );
+            }
+
+            if (isUser && item.failed) {
+              return (
+                <View key={item.id} style={styles.failedGroup}>
+                  <View style={styles.failedRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Retry sending message"
+                      onPress={() => retryFailedMessage(chatId, item.id)}
+                      style={styles.failedIconBtn}>
+                      <MaterialIcons
+                        name="priority-high"
+                        size={18}
+                        color={colors.onError}
+                      />
+                    </Pressable>
+                    <View style={styles.failedBubble}>
+                      <Text style={[typography.bodyMd, styles.failedText]}>
+                        {item.text}
+                      </Text>
+                      <Text style={[typography.bodySm, styles.failedTime]}>
+                        {item.timeLabel}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Not sent. Tap to retry. No coins charged."
+                    onPress={() => retryFailedMessage(chatId, item.id)}
+                    style={styles.retryPill}>
+                    <MaterialIcons
+                      name="refresh"
+                      size={14}
+                      color={colors.onError}
+                    />
+                    <Text style={[typography.labelSm, styles.retryPillText]}>
+                      Not sent · Tap to retry (No coins charged)
+                    </Text>
+                  </Pressable>
+                </View>
+              );
+            }
+
+            if (isUser) {
+              return (
+                <View key={item.id} style={styles.outgoingRow}>
+                  <View style={styles.outgoingBubble}>
+                    <Text style={[typography.bodyMd, styles.outgoingText]}>
+                      {item.text}
+                    </Text>
+                    <View style={styles.outgoingMeta}>
+                      <Text style={[typography.bodySm, styles.outgoingTime]}>
+                        {item.timeLabel}
+                      </Text>
+                      <MaterialIcons
+                        name={item.read ? 'done-all' : 'done'}
+                        size={15}
+                        color={colors.onPrimary}
+                      />
+                    </View>
+                  </View>
+                </View>
+              );
+            }
+
+            return (
+              <View key={item.id} style={styles.incomingRow}>
+                <View style={styles.incomingBubble}>
+                  <Text style={[typography.bodyMd, styles.incomingText]}>
+                    {item.text}
+                  </Text>
+                  <Text style={[typography.bodySm, styles.incomingTime]}>
+                    {item.timeLabel}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+
+          {conversation?.showTypingIndicator && !isOffline ? (
+            <View style={styles.typingWrap}>
+              <View style={styles.typingPill}>
+                <View style={styles.typingDot} />
+                <View style={styles.typingDot} />
+                <View style={styles.typingDot} />
+                <Text style={[typography.bodySm, styles.typingLabel]}>
+                  {creator.firstName} is typing
+                </Text>
+              </View>
+            </View>
+          ) : null}
+        </ScrollView>
+
+        <View
+          style={[
+            styles.footer,
+            { paddingBottom: Math.max(insets.bottom, 12) },
+          ]}>
+          <View style={styles.costBar}>
+            <Text style={[typography.bodySm, styles.costText]}>
+              {creator.rates.chatCoins} coins/msg · Photo{' '}
+              {creator.rates.photoCoins} coins
+            </Text>
+            <CoinBalancePill
+              variant="compact"
+              balance={balance}
+              onPress={() => navigation.navigate('MyWallet')}
             />
-          )}
-        />
-        <View style={styles.bar}>
-          <TextInput
-            accessibilityLabel="Message"
-            placeholder="Type a message"
-            placeholderTextColor={colors.ink2}
-            selectionColor={colors.accent}
-            value={draft}
-            onChangeText={setDraft}
-            maxLength={4000}
-            editable={!busy && access?.canSend === true}
-            style={styles.input}
-          />
-          <PrimaryButton
-            label="Send"
-            loading={busy}
-            disabled={!draft.trim() || access?.canSend !== true}
-            onPress={() => {
-              void send();
-            }}
-          />
+          </View>
+
+          <View style={styles.composerRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Attach photo (${creator.rates.photoCoins} coins)`}
+              onPress={() => setAttachSheetOpen(true)}
+              style={({ pressed }) => [
+                styles.attachBtn,
+                pressed && styles.attachBtnPressed,
+              ]}>
+              <Feather name="camera" size={22} color={colors.onSurface} />
+            </Pressable>
+
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              placeholder={
+                isOffline
+                  ? `Leave a message for ${creator.firstName}...`
+                  : `Message ${creator.firstName}...`
+              }
+              placeholderTextColor={colors.muted}
+              returnKeyType="send"
+              onSubmitEditing={handleSendPress}
+              style={[styles.input, focused && styles.inputFocused]}
+            />
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Send message (${creator.rates.chatCoins} coins)`}
+              onPress={handleSendPress}
+              style={({ pressed }) => [
+                styles.sendBtn,
+                pressed && styles.sendBtnPressed,
+              ]}>
+              <Feather name="send" size={20} color={colors.onPrimary} />
+            </Pressable>
+          </View>
         </View>
       </KeyboardAvoidingView>
-      <PricingModal
-        visible={plansReason !== null}
-        reason={plansReason ?? 'plans'}
-        offers={prices}
-        onClose={() => setPlansReason(null)}
+
+      <FirstPaidMessageSheet
+        visible={pendingFirstMessage !== null}
+        creatorName={displayName}
+        creatorAvatarUri={avatarUri}
+        creatorVerified={isVerified}
+        priceCoins={creator.rates.chatCoins}
+        balance={balance}
+        onConfirm={() => {
+          const text = pendingFirstMessage;
+          setPendingFirstMessage(null);
+          if (text) dispatchMessage(text);
+        }}
+        onCancel={() => setPendingFirstMessage(null)}
+      />
+
+      <PhotoAttachmentSheet
+        visible={attachSheetOpen}
+        photoCost={creator.rates.photoCoins}
+        onTakePhoto={() => {
+          void handlePhotoChoice('camera');
+        }}
+        onChooseGallery={() => {
+          void handlePhotoChoice('gallery');
+        }}
+        onCancel={() => setAttachSheetOpen(false)}
+      />
+
+      <InsufficientCoinsSheet
+        visible={insufficientOpen}
+        currentBalance={balance}
+        requiredCoins={
+          insufficientContext === 'video'
+            ? creator.rates.videoCoinsPerMin
+            : insufficientContext === 'voice'
+            ? creator.rates.voiceCoinsPerMin
+            : creator.rates.chatCoins
+        }
+        context={insufficientContext}
+        onRecharge={() => {
+          setInsufficientOpen(false);
+          navigation.navigate('BuyCoins', { returnOrigin: 'chat' });
+        }}
+        onCancel={() => setInsufficientOpen(false)}
+      />
+
+      <ChatOptionsSheet
+        visible={optionsOpen}
+        muted={Boolean(conversation?.muted)}
+        onViewProfile={() => {
+          setOptionsOpen(false);
+          openProfile();
+        }}
+        onToggleMute={() => {
+          setOptionsOpen(false);
+          toggleMuteThread(chatId);
+        }}
+        onClearConversation={() => {
+          setOptionsOpen(false);
+          clearThreadMessages(chatId);
+        }}
+        onBlockCreator={() => {
+          setOptionsOpen(false);
+          setBlockOpen(true);
+        }}
+        onReportCreator={() => {
+          setOptionsOpen(false);
+          setReportSheetOpen(true);
+        }}
+        onCancel={() => setOptionsOpen(false)}
+      />
+
+      <BlockConfirmationSheet
+        visible={blockOpen}
+        creatorName={displayName}
+        creatorAvatarUri={avatarUri}
+        onConfirmBlock={() => {
+          setBlockOpen(false);
+          blockCreator(chatId);
+          blockCreatorAccount(creator);
+          navigation.goBack();
+        }}
+        onCancel={() => setBlockOpen(false)}
+      />
+
+      <ReportCreatorSheet
+        visible={reportSheetOpen}
+        creatorName={displayName}
+        creatorAvatarUri={avatarUri}
+        onContinue={category => {
+          setReportSheetOpen(false);
+          navigation.navigate('ReportDetails', {
+            creatorId: creator.id,
+            creatorName: displayName,
+            creatorAvatarUri: avatarUri,
+            category,
+            relatedSession: 'Private chat',
+          });
+        }}
+        onClose={() => setReportSheetOpen(false)}
+      />
+
+      <CreatorVerificationSheet
+        visible={verifySheetOpen}
+        onVisitSafetyCentre={() => {
+          setVerifySheetOpen(false);
+          navigation.navigate('SafetyCentre');
+        }}
+        onClose={() => setVerifySheetOpen(false)}
+      />
+
+      <VoiceCallConfirmationSheet
+        visible={voiceConfirmOpen}
+        creator={creator}
+        balance={balance}
+        onStartCall={startVoiceCall}
+        onCancel={() => setVoiceConfirmOpen(false)}
+      />
+
+      <VideoCallConfirmationSheet
+        visible={videoConfirmOpen}
+        creator={creator}
+        balance={balance}
+        onStartCall={startVideoCall}
+        onCancel={() => setVideoConfirmOpen(false)}
       />
     </ScreenSafeArea>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.paper },
-  messageList: { flex: 1 },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    padding: space.sm,
+  screen: {
+    backgroundColor: colors.surface,
   },
-  title: { flex: 1, fontFamily: type.display, color: colors.ink, fontSize: 22 },
-  input: {
+  flex: {
     flex: 1,
-    minHeight: 48,
-    borderWidth: 2,
-    borderColor: colors.rule,
-    color: colors.ink,
-    fontFamily: type.body,
-    fontSize: 16,
-    borderRadius: radii.pill,
-    paddingHorizontal: space.md,
-    backgroundColor: colors.paper3,
   },
-  notice: {
-    color: colors.ink,
-    paddingHorizontal: space.md,
-    paddingVertical: space.xs,
-  },
-  planBanner: {
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
-    marginHorizontal: space.sm,
-    marginBottom: space.xs,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm + 2,
-    borderRadius: radii.card,
-    borderWidth: 1.5,
-    borderColor: colors.accent,
-    backgroundColor: colors.slot,
+    justifyContent: 'space-between',
+    gap: space.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: colors.surfaceCard,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
-  planBannerPressed: {
-    opacity: 0.9,
+  headerLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minWidth: 0,
   },
-  planBannerCopy: {
+  peerIdentity: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minWidth: 0,
+  },
+  avatarWrap: {
+    position: 'relative',
+  },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  onlineDot: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: colors.surfaceCard,
+  },
+  peerMeta: {
     flex: 1,
     minWidth: 0,
   },
-  planBannerTitle: {
-    fontFamily: type.body,
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.ink,
+  peerNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
   },
-  planBannerSub: {
-    fontFamily: type.body,
-    fontSize: 12,
-    color: colors.muted,
-    marginTop: 2,
+  peerName: {
+    color: colors.onSurface,
+    flexShrink: 1,
   },
-  planBannerAction: {
-    fontFamily: type.body,
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.accent,
+  peerStatus: {
+    color: colors.onSurfaceVariant,
   },
-  messages: { padding: space.md, gap: space.sm },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+  },
+  headerAction: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerActionDisabled: {
+    opacity: 0.4,
+  },
+  offlineBanner: {
+    backgroundColor: colors.primaryLight,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    paddingHorizontal: space.pageMargin,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  offlineBannerText: {
+    flex: 1,
+    color: colors.onPrimaryLight,
+  },
+  messagesList: {
+    flex: 1,
+    backgroundColor: colors.surface,
+  },
+  messagesContent: {
+    paddingHorizontal: space.pageMargin,
+    paddingVertical: space.md,
+    gap: 12,
+  },
+  dateSeparatorWrap: {
+    alignItems: 'center',
+    marginVertical: space.xs,
+  },
+  dateSeparator: {
+    paddingHorizontal: 12,
+    paddingVertical: space.xs,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceSecondary,
+  },
+  dateSeparatorText: {
+    color: colors.onSurfaceSecondary,
+  },
+  incomingRow: {
+    alignSelf: 'flex-start',
+    maxWidth: '82%',
+  },
+  incomingBubble: {
+    borderRadius: radii.xl,
+    borderBottomLeftRadius: radii.sm,
+    backgroundColor: colors.surfaceSecondary,
+    paddingHorizontal: space.md,
+    paddingVertical: 10,
+    gap: space.xs,
+  },
+  incomingText: {
+    color: colors.onSurfaceSecondary,
+  },
+  incomingTime: {
+    color: colors.onSurfaceSecondary,
+    alignSelf: 'flex-end',
+    fontVariant: ['tabular-nums'],
+  },
+  outgoingRow: {
+    alignSelf: 'flex-end',
+    maxWidth: '82%',
+  },
+  outgoingBubble: {
+    borderRadius: radii.xl,
+    borderBottomRightRadius: radii.sm,
+    backgroundColor: colors.primary,
+    paddingHorizontal: space.md,
+    paddingVertical: 10,
+    gap: space.xs,
+  },
+  outgoingText: {
+    color: colors.onPrimary,
+  },
+  outgoingMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: space.xs,
+  },
+  outgoingTime: {
+    color: colors.onPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  photoBubble: {
+    borderRadius: radii.xl,
+    borderBottomLeftRadius: radii.sm,
+    backgroundColor: colors.surfaceSecondary,
+    padding: 6,
+    gap: 6,
+  },
+  photoBubbleOutgoing: {
+    borderRadius: radii.xl,
+    borderBottomRightRadius: radii.sm,
+    backgroundColor: colors.primary,
+    padding: 6,
+    gap: 6,
+  },
+  bubblePhoto: {
+    width: 224,
+    height: 160,
+    borderRadius: radii.md,
+  },
+  photoCaptionWrap: {
+    paddingHorizontal: 10,
+    paddingBottom: space.xs,
+    gap: space.xs,
+  },
+  failedGroup: {
+    alignSelf: 'flex-end',
+    alignItems: 'flex-end',
+    maxWidth: '82%',
+    gap: 6,
+  },
+  failedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  failedIconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: radii.pill,
+    backgroundColor: colors.error,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  failedBubble: {
+    borderRadius: radii.xl,
+    borderBottomRightRadius: radii.sm,
+    backgroundColor: colors.primaryLight,
+    borderWidth: 1,
+    borderColor: colors.error,
+    paddingHorizontal: space.md,
+    paddingVertical: 10,
+    gap: space.xs,
+    flexShrink: 1,
+  },
+  failedText: {
+    color: colors.onPrimaryLight,
+  },
+  failedTime: {
+    color: colors.onPrimaryLight,
+    alignSelf: 'flex-end',
+    fontVariant: ['tabular-nums'],
+  },
+  retryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: space.xs,
+    borderRadius: radii.pill,
+    backgroundColor: colors.error,
+  },
+  retryPillText: {
+    color: colors.onError,
+  },
+  typingWrap: {
+    alignSelf: 'flex-start',
+    maxWidth: '65%',
+  },
+  typingPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: space.sm,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceSecondary,
+  },
+  typingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.onSurfaceSecondary,
+  },
+  typingLabel: {
+    color: colors.onSurfaceSecondary,
+    marginLeft: 2,
+  },
+  footer: {
+    backgroundColor: colors.surfaceCard,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingHorizontal: space.pageMargin,
+    paddingTop: 10,
+    gap: space.sm,
+  },
+  costBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+    paddingHorizontal: space.xs,
+  },
+  costText: {
+    color: colors.onSurfaceVariant,
+    fontVariant: ['tabular-nums'],
+  },
+  composerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  attachBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceSecondary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  attachBtnPressed: {
+    backgroundColor: colors.primaryLight,
+  },
+  input: {
+    flex: 1,
+    minHeight: 48,
+    paddingHorizontal: space.md,
+    paddingVertical: 10,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+    color: colors.onSurface,
+    ...typography.bodyMd,
+  },
+  inputFocused: {
+    backgroundColor: colors.surfaceCard,
+    borderColor: colors.primaryDark,
+  },
+  sendBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendBtnPressed: {
+    backgroundColor: colors.primaryDark,
+  },
 });

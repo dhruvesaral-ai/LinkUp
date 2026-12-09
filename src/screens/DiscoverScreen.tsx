@@ -1,266 +1,366 @@
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import React, { useCallback, useRef, useState } from 'react';
-import { Alert, FlatList, StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  FadeInDown,
-  useReducedMotion,
-} from 'react-native-reanimated';
-import Feather from 'react-native-vector-icons/Feather';
-import { accountService, type Person } from '../services/account.service';
-import { ApiError } from '../services/api-method';
-import { chatService, createClientMessageId } from '../services/chat.service';
-import { AvatarBubble } from '../components/AvatarBubble';
-import { PrimaryButton } from '../components/PrimaryButton';
+import React, { useMemo, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { CoinBalancePill } from '../components/CoinBalancePill';
+import { CreatorCard } from '../components/CreatorCard';
+import { FilterChip } from '../components/FilterChip';
+import { IconCircleButton } from '../components/IconCircleButton';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
-import { StickerCard } from '../components/StickerCard';
-import { RootStackParamList } from '../navigation/types';
-import { colors, space, type } from '../theme/tokens';
+import { EmptyStateView } from '../components/system/EmptyStateView';
+import { VibeloLogo } from '../components/VibeloLogo';
+import { useCallsNotifications } from '../context/CallsNotificationsContext';
+import { useProfileSettings } from '../context/ProfileSettingsContext';
+import { useWallet } from '../context/WalletContext';
+import { MOCK_CREATORS, type DiscoverCreator } from '../data/mockCreators';
+import type { RootStackParamList } from '../navigation/types';
+import { colors, radii, space, typography } from '../theme/tokens';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
+type FilterKey = 'for_you' | 'online' | 'new' | 'popular' | 'languages';
+
+const LANGUAGE_OPTIONS = ['All', 'Hindi', 'English', 'Tamil', 'Punjabi', 'Marathi'];
+
+function CreatorGrid({
+  creators,
+  onPressCard,
+  onPressAction,
+}: {
+  creators: DiscoverCreator[];
+  onPressCard: (creator: DiscoverCreator) => void;
+  onPressAction: (creator: DiscoverCreator) => void;
+}) {
+  const rows: DiscoverCreator[][] = [];
+  for (let i = 0; i < creators.length; i += 2) {
+    rows.push(creators.slice(i, i + 2));
+  }
+
+  return (
+    <View style={styles.grid}>
+      {rows.map((pair, rowIndex) => (
+        <View key={pair[0]?.id ?? rowIndex} style={styles.gridRow}>
+          {pair.map(creator => (
+            <CreatorCard
+              key={creator.id}
+              creator={creator}
+              onPressCard={onPressCard}
+              onPressAction={onPressAction}
+            />
+          ))}
+          {pair.length === 1 ? <View style={styles.gridSpacer} /> : null}
+        </View>
+      ))}
+    </View>
+  );
+}
 
 export function DiscoverScreen() {
   const navigation = useNavigation<Nav>();
-  const reduceMotion = useReducedMotion();
-  const [people, setPeople] = useState<Person[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string>();
-  const [opening, setOpening] = useState<{ personId: string; action: 'chat' | 'wave' }>();
-  const openingChat = useRef(false);
-  const pendingWaves = useRef(new Map<string, string>());
+  const { balance } = useWallet();
+  const { unreadCount } = useCallsNotifications();
+  const { blockedAccounts } = useProfileSettings();
+  const [activeFilter, setActiveFilter] = useState<FilterKey>('for_you');
+  const [selectedLanguage, setSelectedLanguage] = useState<string>('All');
+  const [showLanguageRow, setShowLanguageRow] = useState(false);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await accountService.people(true);
-      setPeople(current => {
-        const messagedIds = new Set(
-          current.filter(person => person.hasMessaged).map(person => person.id),
-        );
-        return result.people.map(person => ({
-          ...person,
-          hasMessaged: person.hasMessaged || messagedIds.has(person.id),
-        }));
-      });
-      setError(undefined);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load creators.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-  useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
-
-  const openThread = async (person: Person, action: 'chat' | 'wave') => {
-    if (openingChat.current || (action === 'wave' && person.hasMessaged)) {
-      return;
-    }
-
-    openingChat.current = true;
-    setOpening({ personId: person.id, action });
-    try {
-      const { conversation } = await chatService.openChat(person.id, 'CREATOR');
-      if (action === 'wave') {
-        const id = pendingWaves.current.get(person.id) ?? createClientMessageId();
-        pendingWaves.current.set(person.id, id);
-        try {
-          await chatService.sendMessage(conversation.id, id, 'Hi 👋');
-          pendingWaves.current.delete(person.id);
-          setPeople(current => current.map(item =>
-            item.id === person.id ? { ...item, hasMessaged: true } : item,
-          ));
-          Alert.alert('Wave sent');
-          return;
-        } catch (cause) {
-          if (!(cause instanceof ApiError) || cause.status !== 402) {
-            throw cause;
-          }
-          // Open the conversation so the sender can see the pass requirement.
-        }
+  const filteredCreators = useMemo(() => {
+    return MOCK_CREATORS.filter(creator => {
+      if (blockedAccounts.some(item => item.creatorId === creator.id)) {
+        return false;
       }
-      const isCreatorThread =
-        conversation.kind === 'CREATOR' && person.id === conversation.secondUserId;
-      navigation.navigate('ChatThread', {
-        chatId: conversation.id,
-        peerId: person.id,
-        peerName: person.displayName ?? 'Vibelo user',
-        creatorId: isCreatorThread ? conversation.secondUserId : undefined,
-        peerIsCreator: isCreatorThread,
-      });
-    } catch (cause) {
-      Alert.alert(
-        action === 'wave' ? 'Could not send wave' : 'Could not open chat',
-        cause instanceof Error ? cause.message : undefined,
-      );
-    } finally {
-      openingChat.current = false;
-      setOpening(undefined);
-    }
+      if (activeFilter === 'online' && creator.status !== 'online') return false;
+      if (activeFilter === 'new' && !creator.isNew) return false;
+      if (activeFilter === 'popular' && !creator.isPopular) return false;
+      if (
+        selectedLanguage !== 'All' &&
+        !creator.languages.includes(selectedLanguage)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [activeFilter, blockedAccounts, selectedLanguage]);
+
+  const availableNow = useMemo(
+    () => filteredCreators.filter(creator => creator.section === 'available'),
+    [filteredCreators],
+  );
+
+  const recommended = useMemo(
+    () => filteredCreators.filter(creator => creator.section === 'recommended'),
+    [filteredCreators],
+  );
+
+  const openCreatorProfile = (creator: DiscoverCreator) => {
+    navigation.navigate('CreatorProfile', {
+      creatorId: creator.id,
+      creator,
+    });
   };
 
-  const listHeader = (
-    <View style={styles.headerBlock}>
-      <View style={styles.hero}>
-        <Text style={styles.title}>Discover</Text>
-        <Text style={styles.sub}>Find creators on Vibelo to chat with.</Text>
-        <StickerCard fill="ink" tilt={2} style={styles.radar}>
-          <View style={styles.radarRow}>
-            <Feather name="radio" size={28} color={colors.accent2} />
-            <View style={styles.radarCopy}>
-              <Text style={styles.radarHead}>Creators on Vibelo</Text>
-              <Text style={styles.radarBody}>
-                {people.length} {people.length === 1 ? 'creator' : 'creators'}
-              </Text>
-            </View>
-          </View>
-        </StickerCard>
-      </View>
+  const handleQuickAction = (creator: DiscoverCreator) => {
+    if (creator.quickAction === 'call') {
+      openCreatorProfile(creator);
+      return;
+    }
+    navigation.navigate('ChatThread', {
+      chatId: `chat-${creator.id}`,
+      peerId: creator.id,
+      peerName: creator.fullName,
+      peerAvatarUri: creator.photos[0],
+      peerVerified: creator.isVerified,
+      peerStatus: creator.status,
+      creatorId: creator.id,
+      peerIsCreator: true,
+    });
+  };
 
-      {error ? (
-        <Text accessibilityRole="alert" style={styles.sub}>
-          {error}
-        </Text>
-      ) : null}
-    </View>
-  );
+  const selectFilter = (key: FilterKey) => {
+    if (key === 'languages') {
+      setShowLanguageRow(prev => !prev);
+      setActiveFilter('languages');
+      return;
+    }
+    setShowLanguageRow(false);
+    setSelectedLanguage('All');
+    setActiveFilter(key);
+  };
 
   return (
     <ScreenSafeArea style={styles.screen}>
-      <FlatList
-        style={styles.listFlex}
-        data={people}
-        keyExtractor={item => item.id}
-        refreshing={loading}
-        onRefresh={() => {
-          void refresh();
-        }}
-        ListEmptyComponent={
-          !loading && !error ? (
-            <Text style={styles.sub}>No active creators to show.</Text>
-          ) : undefined
-        }
-        ListHeaderComponent={listHeader}
-        contentContainerStyle={styles.list}
-        renderItem={({ item, index }) => {
-          const CardWrap = reduceMotion ? View : Animated.View;
-          const enter = reduceMotion
-            ? undefined
-            : FadeInDown.delay(index * 60).duration(220);
+      <View style={styles.header}>
+        <VibeloLogo variant="compact" />
+        <View style={styles.headerActions}>
+          <CoinBalancePill
+            balance={balance}
+            onPress={() => navigation.navigate('MyWallet')}
+          />
+          <IconCircleButton
+            icon="bell"
+            accessibilityLabel="Notifications"
+            showDot={unreadCount > 0}
+            onPress={() => navigation.navigate('NotificationCentre')}
+          />
+        </View>
+      </View>
 
-          return (
-            <CardWrap entering={enter}>
-              <StickerCard fill="paper">
-                <View style={styles.radarRow}>
-                  <AvatarBubble
-                    name={item.displayName ?? '?'}
-                    imageUri={item.avatarUrl ?? undefined}
-                  />
-                  <View style={styles.radarCopy}>
-                    <Text style={styles.sectionTitle}>
-                      {item.displayName ?? 'Vibelo user'}
-                    </Text>
-                    {item.vibe ? (
-                      <Text style={styles.sub}>{item.vibe}</Text>
-                    ) : null}
-                  </View>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}>
+        <View style={styles.heroSection}>
+          <View style={styles.heroCopy}>
+            <Text style={[typography.displayLg, styles.headline]}>
+              Find your vibe.
+            </Text>
+            <Text style={[typography.bodyMd, styles.supporting]}>
+              Good conversations start here.
+            </Text>
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipsRow}>
+            <FilterChip
+              label="For You"
+              active={activeFilter === 'for_you'}
+              onPress={() => selectFilter('for_you')}
+            />
+            <FilterChip
+              label="Online"
+              showDot
+              active={activeFilter === 'online'}
+              onPress={() => selectFilter('online')}
+            />
+            <FilterChip
+              label="New"
+              active={activeFilter === 'new'}
+              onPress={() => selectFilter('new')}
+            />
+            <FilterChip
+              label="Popular"
+              active={activeFilter === 'popular'}
+              onPress={() => selectFilter('popular')}
+            />
+            <FilterChip
+              label={
+                selectedLanguage === 'All' ? 'Languages' : selectedLanguage
+              }
+              trailingChevron
+              active={activeFilter === 'languages'}
+              onPress={() => selectFilter('languages')}
+            />
+          </ScrollView>
+
+          {showLanguageRow ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipsRow}>
+              {LANGUAGE_OPTIONS.map(language => (
+                <FilterChip
+                  key={language}
+                  label={language}
+                  active={selectedLanguage === language}
+                  onPress={() => setSelectedLanguage(language)}
+                />
+              ))}
+            </ScrollView>
+          ) : null}
+        </View>
+
+        {availableNow.length > 0 ? (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionTitleGroup}>
+                <Text style={[typography.titleLg, styles.sectionTitle]}>
+                  Available now
+                </Text>
+                <View style={styles.onlineCountPill}>
+                  <Text style={[typography.labelSm, styles.onlineCountText]}>
+                    18 online
+                  </Text>
                 </View>
-                <View style={styles.cardActions}>
-                  <PrimaryButton
-                    label={item.hasMessaged ? 'Waved' : 'Send wave'}
-                    variant="ghost"
-                    disabled={item.hasMessaged}
-                    loading={opening?.personId === item.id && opening.action === 'wave'}
-                    style={styles.waveButton}
-                    onPress={() => {
-                      void openThread(item, 'wave');
-                    }}
-                  />
-                  <PrimaryButton
-                    label="Chat"
-                    loading={opening?.personId === item.id && opening.action === 'chat'}
-                    style={styles.chatButton}
-                    onPress={() => {
-                      void openThread(item, 'chat');
-                    }}
-                  />
-                </View>
-              </StickerCard>
-            </CardWrap>
-          );
-        }}
-      />
+              </View>
+              <Pressable onPress={() => selectFilter('online')}>
+                <Text style={[typography.labelMd, styles.seeAll]}>See all</Text>
+              </Pressable>
+            </View>
+            <CreatorGrid
+              creators={availableNow}
+              onPressCard={openCreatorProfile}
+              onPressAction={handleQuickAction}
+            />
+          </View>
+        ) : null}
+
+        {recommended.length > 0 ? (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={[typography.titleLg, styles.sectionTitle]}>
+                Recommended for you
+              </Text>
+              <Pressable onPress={() => selectFilter('for_you')}>
+                <Text style={[typography.labelMd, styles.seeAll]}>See all</Text>
+              </Pressable>
+            </View>
+            <CreatorGrid
+              creators={recommended}
+              onPressCard={openCreatorProfile}
+              onPressAction={handleQuickAction}
+            />
+          </View>
+        ) : null}
+
+        {filteredCreators.length === 0 ? (
+          <EmptyStateView
+            variant="no_creators"
+            onPrimaryAction={() => selectFilter('for_you')}
+            onSecondaryAction={() => selectFilter('for_you')}
+          />
+        ) : null}
+      </ScrollView>
     </ScreenSafeArea>
   );
 }
 
 const styles = StyleSheet.create({
-  cardActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.sm,
-    marginTop: space.sm,
-  },
-  waveButton: {
-    flexGrow: 1,
-  },
-  chatButton: {
-    flexGrow: 1,
-  },
   screen: {
-    backgroundColor: colors.paper,
+    backgroundColor: colors.surface,
   },
-  listFlex: {
-    flex: 1,
-  },
-  headerBlock: {
-    gap: space.md,
-    paddingBottom: space.sm,
-  },
-  hero: {
-    gap: space.sm,
-  },
-  title: {
-    fontFamily: type.display,
-    fontSize: 28,
-    color: colors.ink,
-  },
-  sub: {
-    fontFamily: type.body,
-    fontSize: 16,
-    color: colors.ink2,
-    lineHeight: 22,
-  },
-  radar: {
-    marginTop: space.sm,
-  },
-  radarRow: {
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+    paddingHorizontal: space.pageMargin,
+    paddingVertical: 12,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  content: {
+    paddingHorizontal: space.pageMargin,
+    paddingTop: 20,
+    paddingBottom: space.xl,
+    gap: space.section,
+  },
+  heroSection: {
     gap: space.md,
   },
-  radarCopy: {
-    flex: 1,
-    minWidth: 0,
+  heroCopy: {
+    gap: space.xs,
   },
-  radarHead: {
-    fontFamily: type.display,
-    fontSize: 18,
-    color: colors.accent2,
+  headline: {
+    color: colors.onSurface,
   },
-  radarBody: {
-    fontFamily: type.body,
-    fontSize: 15,
-    color: colors.paper3,
+  supporting: {
+    color: colors.onSurfaceVariant,
+  },
+  chipsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingBottom: space.xs,
+  },
+  section: {
+    gap: space.md,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+  },
+  sectionTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
   },
   sectionTitle: {
-    fontFamily: type.display,
-    fontSize: 22,
-    color: colors.ink,
+    color: colors.onSurface,
   },
-  list: {
-    padding: space.lg,
-    paddingTop: space.lg,
+  onlineCountPill: {
+    paddingHorizontal: space.sm,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryLight,
+  },
+  onlineCountText: {
+    color: colors.onPrimaryLight,
+    fontVariant: ['tabular-nums'],
+  },
+  seeAll: {
+    color: colors.onSurfaceVariant,
+  },
+  grid: {
     gap: space.md,
-    paddingBottom: space.xl,
+  },
+  gridRow: {
+    flexDirection: 'row',
+    gap: space.md,
+    alignItems: 'stretch',
+  },
+  gridSpacer: {
+    flex: 1,
+  },
+  emptyCard: {
+    padding: space.lg,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surfaceCard,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: space.xs,
   },
 });

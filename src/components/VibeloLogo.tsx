@@ -1,14 +1,9 @@
 import React from 'react';
-import {
-  Image,
-  StyleSheet,
-  Text,
-  View,
-  ViewStyle,
-} from 'react-native';
-import { colors, space, type } from '../theme/tokens';
+import { Image, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { colors, fontFamily, space } from '../theme/tokens';
 
-const logoSource = require('../../assets/brand/vibelo-logo.png');
+const fullLogoSource = require('../../assets/brand/Vibelo Heart Chat Logo.png');
+const markSource = require('../../assets/brand/vibelo-mark.png');
 
 type Props = {
   variant?: 'full' | 'compact';
@@ -22,19 +17,20 @@ export function VibeloLogo({
   style,
 }: Props) {
   if (variant === 'compact') {
-    const mark = Math.round(width * 0.38);
     return (
       <View
         style={[styles.row, style]}
         accessibilityRole="header"
         accessible
-        accessibilityLabel="Vibelo">
+        accessibilityLabel="vibelo.">
         <Image
-          source={logoSource}
-          style={{ width: mark, height: mark }}
-          resizeMode="cover"
+          source={markSource}
+          style={styles.mark}
+          resizeMode="contain"
         />
-        <Text style={styles.wordmark}>Vibelo</Text>
+        <Text style={styles.wordmark}>
+          vibelo<Text style={styles.dot}>.</Text>
+        </Text>
       </View>
     );
   }
@@ -42,10 +38,10 @@ export function VibeloLogo({
   return (
     <View style={[styles.stack, style]} accessibilityRole="image">
       <Image
-        source={logoSource}
+        source={fullLogoSource}
         accessible
-        accessibilityLabel="Vibelo"
-        style={{ width, height: Math.round(width * 1.12) }}
+        accessibilityLabel="vibelo."
+        style={{ width, height: Math.round(width * 0.67) }}
         resizeMode="contain"
       />
     </View>
@@ -60,10 +56,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
+    minHeight: 40,
+  },
+  mark: {
+    width: 28,
+    height: 28,
   },
   wordmark: {
-    fontFamily: type.display,
-    fontSize: 20,
-    color: colors.brand,
+    fontFamily: fontFamily.bold,
+    fontSize: 22,
+    lineHeight: 28,
+    letterSpacing: -0.5,
+    color: colors.onSurface,
+  },
+  dot: {
+    color: colors.primaryDark,
   },
 });

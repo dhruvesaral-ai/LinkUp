@@ -1,13 +1,21 @@
-import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React, { useEffect, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
-import { OnboardingChrome } from '../../components/OnboardingChrome';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import React, { useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import Feather from 'react-native-vector-icons/Feather';
+import { IconCircleButton } from '../../components/IconCircleButton';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
-import { PrimaryButton } from '../../components/PrimaryButton';
-import { StickerCard } from '../../components/StickerCard';
+import { SoftButton } from '../../components/SoftButton';
 import { useOnboarding } from '../../context/OnboardingContext';
-import { OnboardingStackParamList } from '../../navigation/onboardingTypes';
-import { colors, space, type } from '../../theme/tokens';
+import type { OnboardingStackParamList } from '../../navigation/onboardingTypes';
+import { colors, radii, space, typography } from '../../theme/tokens';
 import {
   getCurrentCoords,
   openLocationSettings,
@@ -16,30 +24,33 @@ import {
 
 type Props = NativeStackScreenProps<OnboardingStackParamList, 'Location'>;
 
+const illustrationSource = require('../../../assets/illustrations/location-illustration.png');
+
 export function OnboardingLocationScreen({ navigation }: Props) {
-  const { draft, patchDraft } = useOnboarding();
+  const { patchDraft } = useOnboarding();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!draft.signedInWithGoogle) {
-      navigation.replace('Welcome');
-    }
-  }, [draft.signedInWithGoogle, navigation]);
+  const [blocked, setBlocked] = useState(false);
 
   const goNext = () => navigation.navigate('Gender');
 
-  const shareLocation = async () => {
+  const allowLocation = async () => {
     setError(null);
+    setBlocked(false);
     setLoading(true);
     try {
       const permission = await requestLocationWhenInUse();
       if (permission.status === 'blocked') {
-        setError('Location is off in settings. Turn it on to see people nearby.');
+        setBlocked(true);
+        setError(
+          'Location is disabled in settings. Enable it or tap Not Now to continue.',
+        );
         return;
       }
       if (permission.status === 'denied') {
-        setError('Location permission is needed for nearby matches.');
+        setError(
+          'Location access was denied. You can try again or tap Not Now.',
+        );
         return;
       }
 
@@ -54,7 +65,9 @@ export function OnboardingLocationScreen({ navigation }: Props) {
       });
       goNext();
     } catch {
-      setError('Could not read your location. Try again or skip for now.');
+      setError(
+        'Could not read your location right now. You can retry or tap Not Now.',
+      );
     } finally {
       setLoading(false);
     }
@@ -65,47 +78,92 @@ export function OnboardingLocationScreen({ navigation }: Props) {
     goNext();
   };
 
-  const openSettings = () => {
-    openLocationSettings().catch(() => Linking.openSettings());
-  };
-
   return (
-    <ScreenSafeArea edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
-      <OnboardingChrome step={2} total={4} />
-
-      <View style={styles.copy}>
-        <Text style={styles.headline}>Show up on the map</Text>
-        <Text style={styles.lead}>
-          Vibelo uses your location while you use the app so Discover can surface
-          people actually near you.
-        </Text>
+    <ScreenSafeArea
+      edges={['top', 'bottom', 'left', 'right']}
+      style={styles.screen}>
+      <View style={styles.header}>
+        <IconCircleButton
+          icon="arrow-left"
+          accessibilityLabel="Back to Welcome"
+          onPress={() => navigation.goBack()}
+        />
       </View>
 
-      <StickerCard fill="lime" tilt={2} style={styles.sticker}>
-        <Text style={styles.stickerLine}>only while you are in the app</Text>
-      </StickerCard>
+      <View style={styles.center}>
+        <View style={styles.illustrationWrap}>
+          <Image
+            source={illustrationSource}
+            style={styles.illustration}
+            resizeMode="contain"
+          />
+        </View>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+        <View style={styles.copy}>
+          <Text style={[typography.headlineLg, styles.headline]}>
+            Connections feel closer.
+          </Text>
+          <Text style={[typography.bodyMd, styles.supporting]}>
+            Allow location access so we can personalize recommendations and help
+            you discover creators who share your city and language.
+          </Text>
+        </View>
 
-      <View style={styles.actions}>
-        <PrimaryButton
-          label="Share location"
-          loading={loading}
-          onPress={shareLocation}
-        />
-        <PrimaryButton
-          label="Not now"
-          variant="ghost"
+        <View style={styles.privacyPill}>
+          <Feather name="lock" size={16} color={colors.onSurfaceSecondary} />
+          <Text style={[typography.bodySm, styles.privacyText]}>
+            Your exact location is never shown publicly.
+          </Text>
+        </View>
+
+        {error ? (
+          <View style={styles.feedback}>
+            <Text
+              accessibilityRole="alert"
+              style={[typography.bodySm, styles.errorText]}>
+              {error}
+            </Text>
+            {blocked ? (
+              <Pressable
+                onPress={() => {
+                  openLocationSettings().catch(() => Linking.openSettings());
+                }}>
+                <Text style={[typography.labelMd, styles.settingsLink]}>
+                  Open Settings
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
+
+      <View style={styles.footer}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Allow Location"
           disabled={loading}
+          onPress={() => {
+            void allowLocation();
+          }}
+          style={({ pressed }) => [
+            styles.allowBtn,
+            pressed && !loading && styles.allowBtnPressed,
+            loading && styles.allowBtnDisabled,
+          ]}>
+          {loading ? (
+            <ActivityIndicator color={colors.onPrimary} />
+          ) : (
+            <Text style={[typography.labelLg, styles.allowBtnText]}>
+              Allow Location
+            </Text>
+          )}
+        </Pressable>
+
+        <SoftButton
+          label="Not Now"
+          variant="secondary"
           onPress={skipForNow}
         />
-        {error?.includes('settings') ? (
-          <PrimaryButton
-            label="Open settings"
-            variant="ghost"
-            onPress={openSettings}
-          />
-        ) : null}
       </View>
     </ScreenSafeArea>
   );
@@ -113,46 +171,94 @@ export function OnboardingLocationScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   screen: {
-    backgroundColor: colors.paper,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.lg,
-    gap: space.lg,
+    backgroundColor: colors.surface,
     justifyContent: 'space-between',
+    paddingHorizontal: space.pageMargin,
+    paddingTop: space.md,
+    paddingBottom: space.lg,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  center: {
+    alignItems: 'center',
+    gap: space.lg,
+    paddingVertical: space.lg,
+  },
+  illustrationWrap: {
+    width: 192,
+    height: 192,
+    borderRadius: radii.xl,
+    overflow: 'hidden',
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  illustration: {
+    width: '100%',
+    height: '100%',
   },
   copy: {
+    alignItems: 'center',
     gap: space.sm,
-    paddingTop: space.md,
+    maxWidth: 320,
   },
   headline: {
-    fontFamily: type.display,
-    fontSize: 36,
-    lineHeight: 40,
-    color: colors.ink,
-    maxWidth: 320,
+    color: colors.onSurface,
+    textAlign: 'center',
   },
-  lead: {
-    fontFamily: type.body,
-    fontSize: 17,
-    lineHeight: 25,
-    color: colors.ink2,
-    maxWidth: 320,
+  supporting: {
+    color: colors.onSurfaceVariant,
+    textAlign: 'center',
   },
-  sticker: {
-    alignSelf: 'flex-start',
-  },
-  stickerLine: {
-    fontFamily: type.body,
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.ink,
-  },
-  error: {
-    fontFamily: type.body,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.accentDeep,
-  },
-  actions: {
+  privacyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  privacyText: {
+    color: colors.onSurfaceSecondary,
+  },
+  feedback: {
+    alignItems: 'center',
+    gap: space.xs,
+    maxWidth: 320,
+  },
+  errorText: {
+    color: colors.error,
+    textAlign: 'center',
+  },
+  settingsLink: {
+    color: colors.onSurface,
+    textDecorationLine: 'underline',
+  },
+  footer: {
+    gap: space.sm,
+  },
+  allowBtn: {
+    width: '100%',
+    minHeight: 52,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.lg,
+    paddingVertical: 12,
+  },
+  allowBtnPressed: {
+    backgroundColor: colors.primaryDark,
+  },
+  allowBtnDisabled: {
+    opacity: 0.65,
+  },
+  allowBtnText: {
+    color: colors.onPrimary,
   },
 });

@@ -14,10 +14,20 @@ import { getActiveChatId } from '../navigation/navigationRef';
 import type { RootStackParamList } from '../navigation/types';
 import { authService } from './auth.service';
 
+export type BannerVariant =
+  | 'message'
+  | 'incoming_call'
+  | 'creator_online'
+  | 'coins_credited'
+  | 'connection_restored';
+
 export type ForegroundBanner = {
   id: string;
   title: string;
   body: string;
+  variant?: BannerVariant;
+  avatarUri?: string;
+  actionLabel?: string;
   target: RootStackParamList['ChatThread'];
 };
 

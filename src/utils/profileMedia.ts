@@ -1,6 +1,6 @@
 type ImagePickerModule = typeof import('react-native-image-picker');
 
-export async function pickProfilePhoto(): Promise<string | undefined> {
+async function launchPicker(source: 'camera' | 'gallery'): Promise<string | undefined> {
   let picker: ImagePickerModule;
   try {
     picker = await import('react-native-image-picker');
@@ -8,8 +8,11 @@ export async function pickProfilePhoto(): Promise<string | undefined> {
     return undefined;
   }
 
+  const launch =
+    source === 'camera' ? picker.launchCamera : picker.launchImageLibrary;
+
   return new Promise(resolve => {
-    picker.launchImageLibrary(
+    launch(
       {
         mediaType: 'photo',
         quality: 0.8,
@@ -21,11 +24,18 @@ export async function pickProfilePhoto(): Promise<string | undefined> {
           resolve(undefined);
           return;
         }
-        const uri = response.assets?.[0]?.uri;
-        resolve(uri);
+        resolve(response.assets?.[0]?.uri);
       },
     );
   });
+}
+
+export function pickProfilePhoto(): Promise<string | undefined> {
+  return launchPicker('gallery');
+}
+
+export function takeProfilePhoto(): Promise<string | undefined> {
+  return launchPicker('camera');
 }
 
 export function isIsoDate(value: string): boolean {
@@ -49,6 +59,6 @@ export function formatDisplayDate(iso: string): string {
 
 export function maxTeenBirthDate(): Date {
   const max = new Date();
-  max.setFullYear(max.getFullYear() - 13);
+  max.setFullYear(max.getFullYear() - 18);
   return max;
 }

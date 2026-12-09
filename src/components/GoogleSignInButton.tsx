@@ -1,6 +1,7 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, radii, shadow, space, type } from '../theme/tokens';
+import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
+import FontAwesome from 'react-native-vector-icons/FontAwesome';
+import { colors, radii, space, typography } from '../theme/tokens';
 
 type Props = {
   onPress: () => void;
@@ -20,13 +21,15 @@ export function GoogleSignInButton({ onPress, loading }: Props) {
         pressed && styles.pressed,
         loading && styles.disabled,
       ]}>
-      <View style={styles.mark} accessibilityElementsHidden>
-        <Text style={styles.markLetter}>G</Text>
-      </View>
       {loading ? (
-        <ActivityIndicator color={colors.ink} />
+        <ActivityIndicator color={colors.onPrimary} />
       ) : (
-        <Text style={styles.label}>Continue with Google</Text>
+        <>
+          <FontAwesome name="google" size={18} color={colors.onPrimary} />
+          <Text style={[typography.labelLg, styles.label]}>
+            Continue with Google
+          </Text>
+        </>
       )}
     </Pressable>
   );
@@ -34,44 +37,24 @@ export function GoogleSignInButton({ onPress, loading }: Props) {
 
 const styles = StyleSheet.create({
   base: {
+    width: '100%',
     minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: space.sm,
-    backgroundColor: colors.paper3,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    gap: 12,
+    backgroundColor: colors.primary,
     borderRadius: radii.pill,
     paddingHorizontal: space.lg,
-    ...shadow.card,
+    paddingVertical: 12,
   },
   pressed: {
-    transform: [{ translateY: 2 }],
-    ...shadow.press,
+    backgroundColor: colors.primaryDark,
   },
   disabled: {
-    opacity: 0.55,
-  },
-  mark: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.white,
-    borderWidth: 2,
-    borderColor: colors.rule,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  markLetter: {
-    fontFamily: type.display,
-    fontSize: 16,
-    color: colors.ink,
+    opacity: 0.65,
   },
   label: {
-    fontFamily: type.body,
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.ink,
+    color: colors.onPrimary,
   },
 });

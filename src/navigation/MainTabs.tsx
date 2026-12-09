@@ -1,51 +1,92 @@
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import {
+  createBottomTabNavigator,
+  type BottomTabBarProps,
+} from '@react-navigation/bottom-tabs';
 import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 import { CallsScreen } from '../screens/CallsScreen';
 import { ChatsScreen } from '../screens/ChatsScreen';
 import { DiscoverScreen } from '../screens/DiscoverScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
-import { colors, type } from '../theme/tokens';
+import { colors, radii, space, typography } from '../theme/tokens';
 import { MainTabParamList } from './types';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
-export function MainTabs() {
+const tabIcons: Record<keyof MainTabParamList, string> = {
+  Discover: 'compass',
+  Chats: 'message-circle',
+  Calls: 'phone',
+  Profile: 'user',
+};
+
+function SoftHoneyTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
-  const tabBarHeight = 56 + insets.bottom;
 
   return (
-    <Tab.Navigator
-      screenOptions={({ route }) => ({
-        headerShown: false,
-        tabBarActiveTintColor: colors.accent,
-        tabBarInactiveTintColor: colors.muted,
-        tabBarLabelStyle: {
-          fontFamily: type.body,
-          fontSize: 12,
-          fontWeight: '600',
-        },
-        tabBarStyle: {
-          backgroundColor: colors.paper3,
-          borderTopColor: colors.rule,
-          borderTopWidth: 2,
-          height: tabBarHeight,
-          paddingBottom: insets.bottom,
-          paddingTop: 6,
-        },
-        tabBarIcon: ({ color, size }) => {
-          const map: Record<keyof MainTabParamList, string> = {
-            Discover: 'compass',
-            Chats: 'message-circle',
-            Calls: 'phone',
-            Profile: 'user',
+    <View
+      style={[
+        styles.bar,
+        { paddingBottom: Math.max(insets.bottom, space.sm) },
+      ]}>
+      <View style={styles.row}>
+        {state.routes.map((route, index) => {
+          const isFocused = state.index === index;
+          const { options } = descriptors[route.key];
+          const label =
+            typeof options.tabBarLabel === 'string'
+              ? options.tabBarLabel
+              : options.title ?? route.name;
+          const iconName = tabIcons[route.name as keyof MainTabParamList];
+
+          const onPress = () => {
+            const event = navigation.emit({
+              type: 'tabPress',
+              target: route.key,
+              canPreventDefault: true,
+            });
+            if (!isFocused && !event.defaultPrevented) {
+              navigation.navigate(route.name);
+            }
           };
+
           return (
-            <Feather name={map[route.name]} size={size} color={color} />
+            <Pressable
+              key={route.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isFocused }}
+              accessibilityLabel={label}
+              onPress={onPress}
+              style={[styles.tab, isFocused && styles.tabActive]}>
+              <Feather
+                name={iconName}
+                size={22}
+                color={isFocused ? colors.onPrimary : colors.onSurfaceVariant}
+              />
+              <Text
+                style={[
+                  typography.labelSm,
+                  isFocused ? styles.labelActive : styles.labelInactive,
+                ]}>
+                {label}
+              </Text>
+            </Pressable>
           );
-        },
-      })}>
+        })}
+      </View>
+    </View>
+  );
+}
+
+const renderTabBar = (props: BottomTabBarProps) => <SoftHoneyTabBar {...props} />;
+
+export function MainTabs() {
+  return (
+    <Tab.Navigator
+      tabBar={renderTabBar}
+      screenOptions={{ headerShown: false }}>
       <Tab.Screen name="Discover" component={DiscoverScreen} />
       <Tab.Screen name="Chats" component={ChatsScreen} />
       <Tab.Screen name="Calls" component={CallsScreen} />
@@ -53,3 +94,36 @@ export function MainTabs() {
     </Tab.Navigator>
   );
 }
+
+const styles = StyleSheet.create({
+  bar: {
+    backgroundColor: colors.surfaceCard,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingHorizontal: 12,
+    paddingTop: space.sm,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+  },
+  tab: {
+    flex: 1,
+    minHeight: 48,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  tabActive: {
+    backgroundColor: colors.primary,
+  },
+  labelActive: {
+    color: colors.onPrimary,
+  },
+  labelInactive: {
+    color: colors.onSurfaceVariant,
+  },
+});

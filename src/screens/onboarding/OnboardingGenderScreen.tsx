@@ -1,63 +1,106 @@
-import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { GenderOption } from '../../components/GenderOption';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import {
+  OnboardingFooter,
+  OnboardingStepHeader,
+} from '../../components/OnboardingChrome';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
-import { OnboardingChrome } from '../../components/OnboardingChrome';
-import { PrimaryButton } from '../../components/PrimaryButton';
 import { useOnboarding } from '../../context/OnboardingContext';
-import { OnboardingStackParamList } from '../../navigation/onboardingTypes';
-import { colors, space, type } from '../../theme/tokens';
-import { Gender } from '../../types';
+import type { OnboardingStackParamList } from '../../navigation/onboardingTypes';
+import { colors, radii, space, typography } from '../../theme/tokens';
+import type { Gender } from '../../types';
 
 type Props = NativeStackScreenProps<OnboardingStackParamList, 'Gender'>;
 
-const options: { label: string; value: Gender; fill: 'paper' | 'lime'; tilt: number }[] =
-  [
-    { label: 'woman', value: 'woman', fill: 'paper', tilt: -2 },
-    { label: 'man', value: 'man', fill: 'lime', tilt: 1 },
-    { label: 'non-binary', value: 'non-binary', fill: 'paper', tilt: 2 },
-    {
-      label: 'prefer not to say',
-      value: 'prefer-not-to-say',
-      fill: 'lime',
-      tilt: -1,
-    },
-  ];
+const OPTIONS: { label: string; value: Gender; icon: string }[] = [
+  { label: 'Man', value: 'man', icon: 'male' },
+  { label: 'Woman', value: 'woman', icon: 'female' },
+  { label: 'Non-binary', value: 'non-binary', icon: 'transgender' },
+  { label: 'Other', value: 'other', icon: 'person-outline' },
+  { label: 'Prefer not to say', value: 'prefer-not-to-say', icon: 'visibility-off' },
+];
 
 export function OnboardingGenderScreen({ navigation }: Props) {
   const { draft, setGender } = useOnboarding();
 
   return (
-    <ScreenSafeArea edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
-      <OnboardingChrome step={3} total={4} />
+    <ScreenSafeArea edges={['top', 'left', 'right']} style={styles.screen}>
+      <OnboardingStepHeader
+        step={1}
+        total={5}
+        onBack={() => navigation.goBack()}
+      />
 
-      <View style={styles.copy}>
-        <Text style={styles.headline}>How do you show up?</Text>
-        <Text style={styles.lead}>
-          Helps people nearby recognize you. You can change this later in
-          profile.
-        </Text>
-      </View>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}>
+        <View style={styles.headingBlock}>
+          <Text style={[typography.headlineLg, styles.headline]}>
+            How do you identify?
+          </Text>
+          <Text style={[typography.bodyMd, styles.supporting]}>
+            This helps us tailor your Vibelo experience.
+          </Text>
+        </View>
 
-      <View style={styles.grid}>
-        {options.map(option => (
-          <GenderOption
-            key={option.value}
-            label={option.label}
-            value={option.value}
-            fill={option.fill}
-            tilt={option.tilt}
-            selected={draft.gender === option.value}
-            onSelect={setGender}
-          />
-        ))}
-      </View>
+        <View style={styles.options} accessibilityRole="radiogroup">
+          {OPTIONS.map(option => {
+            const selected = draft.gender === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selected }}
+                accessibilityLabel={option.label}
+                onPress={() => setGender(option.value)}
+                style={({ pressed }) => [
+                  styles.optionCard,
+                  selected ? styles.optionSelected : styles.optionIdle,
+                  pressed && !selected && styles.optionPressed,
+                ]}>
+                <View style={styles.optionLeft}>
+                  <MaterialIcons
+                    name={option.icon}
+                    size={22}
+                    color={
+                      selected ? colors.onPrimaryLight : colors.onSurfaceVariant
+                    }
+                  />
+                  <Text
+                    style={[
+                      typography.labelLg,
+                      selected
+                        ? styles.optionLabelSelected
+                        : styles.optionLabelIdle,
+                    ]}>
+                    {option.label}
+                  </Text>
+                </View>
 
-      <PrimaryButton
-        label="Next"
+                <View
+                  style={[
+                    styles.checkDot,
+                    selected ? styles.checkDotSelected : styles.checkDotIdle,
+                  ]}>
+                  {selected ? (
+                    <MaterialIcons
+                      name="check"
+                      size={14}
+                      color={colors.onPrimary}
+                    />
+                  ) : null}
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      </ScrollView>
+
+      <OnboardingFooter
         disabled={!draft.gender}
-        onPress={() => navigation.navigate('Profile')}
+        onPress={() => navigation.navigate('DateOfBirth')}
       />
     </ScreenSafeArea>
   );
@@ -65,33 +108,72 @@ export function OnboardingGenderScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   screen: {
-    backgroundColor: colors.paper,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.lg,
-    gap: space.lg,
-    justifyContent: 'space-between',
+    backgroundColor: colors.surface,
   },
-  copy: {
+  content: {
+    paddingHorizontal: space.pageMargin,
+    paddingTop: space.lg,
+    paddingBottom: space.xl,
+    gap: space.lg,
+  },
+  headingBlock: {
     gap: space.sm,
   },
   headline: {
-    fontFamily: type.display,
-    fontSize: 32,
-    lineHeight: 36,
-    color: colors.ink,
+    color: colors.onSurface,
   },
-  lead: {
-    fontFamily: type.body,
-    fontSize: 16,
-    lineHeight: 23,
-    color: colors.ink2,
-    maxWidth: 320,
+  supporting: {
+    color: colors.onSurfaceVariant,
   },
-  grid: {
+  options: {
+    gap: 12,
+  },
+  optionCard: {
+    width: '100%',
+    minHeight: 60,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderRadius: radii.xl,
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.md,
-    flexGrow: 1,
-    alignContent: 'flex-start',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  optionIdle: {
+    backgroundColor: colors.surfaceCard,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  optionSelected: {
+    backgroundColor: colors.primaryLight,
+    borderWidth: 2,
+    borderColor: colors.primaryDark,
+  },
+  optionPressed: {
+    backgroundColor: colors.surfaceSecondary,
+  },
+  optionLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  optionLabelIdle: {
+    color: colors.onSurface,
+  },
+  optionLabelSelected: {
+    color: colors.onPrimaryLight,
+  },
+  checkDot: {
+    width: 20,
+    height: 20,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkDotIdle: {
+    borderWidth: 2,
+    borderColor: colors.border,
+  },
+  checkDotSelected: {
+    backgroundColor: colors.primary,
   },
 });

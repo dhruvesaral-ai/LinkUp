@@ -1,4 +1,9 @@
-export type Gender = 'woman' | 'man' | 'non-binary' | 'prefer-not-to-say';
+export type Gender =
+  | 'woman'
+  | 'man'
+  | 'non-binary'
+  | 'other'
+  | 'prefer-not-to-say';
 
 export type UserLocation = {
   latitude: number;
@@ -14,6 +19,7 @@ export type OnboardingDraft = {
   displayName: string;
   dateOfBirth: string;
   avatarUri?: string;
+  languages: string[];
 };
 
 export type CreatorBankSummary = {
@@ -30,6 +36,7 @@ export type UserProfile = {
   dateOfBirth: string;
   avatarUri?: string;
   location?: UserLocation;
+  languages?: string[];
   createdAt: string;
   creatorActive?: boolean;
   creatorUpiId?: string;
