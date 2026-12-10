@@ -2,7 +2,6 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useMemo, useState } from 'react';
 import {
   Image,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -43,18 +42,14 @@ const DATE_GROUP_ORDER: WalletTransaction['dateGroup'][] = [
 ];
 
 /** Filterable, date-grouped transaction ledger with minimal empty state. */
-export function TransactionHistoryScreen({ navigation, route }: Props) {
+export function TransactionHistoryScreen({ navigation }: Props) {
   const { transactions } = useWallet();
   const [filter, setFilter] = useState<FilterKey>('all');
-  const [previewEmpty, setPreviewEmpty] = useState(
-    Boolean(route.params?.initialEmpty),
-  );
 
   const visibleTransactions = useMemo(() => {
-    if (previewEmpty) return [];
     if (filter === 'all') return transactions;
     return transactions.filter(item => item.category === filter);
-  }, [filter, previewEmpty, transactions]);
+  }, [filter, transactions]);
 
   const grouped = useMemo(
     () =>
@@ -89,14 +84,6 @@ export function TransactionHistoryScreen({ navigation, route }: Props) {
           </Text>
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setPreviewEmpty(prev => !prev)}
-          style={styles.emptyToggle}>
-          <Text style={[typography.labelSm, styles.emptyToggleText]}>
-            {previewEmpty ? 'Show items' : 'Empty state'}
-          </Text>
-        </Pressable>
       </View>
 
       {grouped.length === 0 ? (
@@ -188,17 +175,6 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   headerTitle: {
-    color: colors.onSurface,
-  },
-  emptyToggle: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceCard,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  emptyToggleText: {
     color: colors.onSurface,
   },
   chipsScroll: {

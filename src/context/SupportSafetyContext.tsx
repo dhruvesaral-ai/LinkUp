@@ -184,7 +184,7 @@ export const HELP_ARTICLES: Record<string, HelpArticle> = {
     steps: [
       {
         title: 'Add coins to your wallet',
-        body: 'Open My Wallet and choose any coin package using UPI, cards, or net banking.',
+        body: 'Open My Wallet to browse coin bundles. Purchases are currently unavailable.',
       },
       {
         title: 'Check rates before connecting',
@@ -267,31 +267,6 @@ export const HELP_ARTICLES: Record<string, HelpArticle> = {
 
 const INITIAL_TICKETS: SupportTicket[] = [
   {
-    id: 'tkt-51209',
-    reference: 'VBL-SUP-51209',
-    subject: 'UPI coin recharge pending',
-    category: 'Coins & payments',
-    status: 'in_progress',
-    createdAt: 'Created Today',
-    updatedAt: 'Updated 15m ago',
-    unreadResponse: true,
-    relatedRef: 'Coin purchase · +600 coins (VBL-PAY-88241)',
-    messages: [
-      {
-        id: 'm-1',
-        sender: 'user',
-        body: 'Hi, I completed a ₹399 UPI recharge (VBL-PAY-88241) about 20 minutes ago, and the 600 coins haven’t shown up in my wallet yet.',
-        timestamp: 'Today · 6:30 PM',
-      },
-      {
-        id: 'm-2',
-        sender: 'support',
-        body: 'Thanks for sharing the reference. We’re checking the settlement status for VBL-PAY-88241 with our payment partner now and will update you right here.',
-        timestamp: 'Today · 6:45 PM',
-      },
-    ],
-  },
-  {
     id: 'tkt-50984',
     reference: 'VBL-SUP-50984',
     subject: 'Date of birth update request',
@@ -306,31 +281,6 @@ const INITIAL_TICKETS: SupportTicket[] = [
         sender: 'user',
         body: 'Could you please help update the birth year on my profile? I selected the wrong year during onboarding.',
         timestamp: 'Yesterday · 3:15 PM',
-      },
-    ],
-  },
-  {
-    id: 'tkt-49812',
-    reference: 'VBL-SUP-49812',
-    subject: 'Dropped voice call refund',
-    category: 'Voice & video calls',
-    status: 'resolved',
-    createdAt: 'Created 14 Nov',
-    updatedAt: 'Updated 15 Nov',
-    unreadResponse: false,
-    relatedRef: 'Voice call with Ananya · 90 coins (VBL-TXN-90412)',
-    messages: [
-      {
-        id: 'm-4',
-        sender: 'user',
-        body: 'My call dropped within the first 20 seconds because of a network glitch.',
-        timestamp: '14 Nov · 8:10 PM',
-      },
-      {
-        id: 'm-5',
-        sender: 'support',
-        body: 'We verified the interrupted call and credited 30 coins back to your wallet. You can view the refund in Transaction History.',
-        timestamp: '15 Nov · 10:05 AM',
       },
     ],
   },

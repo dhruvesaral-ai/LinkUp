@@ -41,7 +41,7 @@ export function VoiceCallScreen({ navigation, route }: Props) {
     initialPhase = 'outgoing',
   } = route.params;
   const creator = routeCreator ?? findMockCreator(creatorId, peerName);
-  const { balance, spendCoins, addCoins } = useWallet();
+  const { balance, spendCoins } = useWallet();
   const { blockCreatorAccount } = useProfileSettings();
 
   const [phase, setPhase] = useState<'outgoing' | 'active'>(initialPhase);
@@ -481,10 +481,6 @@ export function VoiceCallScreen({ navigation, route }: Props) {
         visible={rechargeOpen}
         balance={balance}
         ratePerMin={rate}
-        onPurchase={coins => {
-          addCoins(coins);
-          setRechargeOpen(false);
-        }}
         onViewAllPackages={() => {
           setRechargeOpen(false);
           navigation.navigate('BuyCoins', { returnOrigin: 'call' });

@@ -59,7 +59,7 @@ export function VideoCallScreen({ navigation, route }: Props) {
   } = route.params;
 
   const creator = routeCreator ?? findMockCreator(creatorId ?? peerId, peerName);
-  const { balance, spendCoins, addCoins } = useWallet();
+  const { balance, spendCoins } = useWallet();
   const { blockCreatorAccount } = useProfileSettings();
   const { minimizeCall, clearMinimizedCall } = useMinimizedCall();
 
@@ -762,14 +762,6 @@ export function VideoCallScreen({ navigation, route }: Props) {
         balance={balance}
         ratePerMin={rate}
         mode="video"
-        onPurchase={coins => {
-          addCoins(coins);
-          setRechargeOpen(false);
-          Alert.alert(
-            'Coins added',
-            `Added ${coins} coins. Your video call continues uninterrupted.`,
-          );
-        }}
         onViewAllPackages={() => {
           setRechargeOpen(false);
           navigation.navigate('BuyCoins', { returnOrigin: 'call' });

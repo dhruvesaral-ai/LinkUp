@@ -34,7 +34,7 @@ export function CallOutcomeScreen({ navigation, route }: Props) {
     durationLabel = '08:24',
     coinsSpent = 0,
   } = route.params;
-  const { balance, addCoins } = useWallet();
+  const { balance } = useWallet();
   const creator = routeCreator ?? findMockCreator(creatorId, peerName);
   const isVideo = mode === 'video';
   const callRate = isVideo
@@ -385,11 +385,6 @@ export function CallOutcomeScreen({ navigation, route }: Props) {
         balance={balance}
         ratePerMin={callRate}
         mode={mode}
-        onPurchase={coins => {
-          addCoins(coins);
-          setRechargeOpen(false);
-          startOutgoingCall();
-        }}
         onViewAllPackages={() => {
           setRechargeOpen(false);
           navigation.navigate('BuyCoins', { returnOrigin: 'call' });

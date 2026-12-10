@@ -52,10 +52,6 @@ import { CallOutcomeScreen } from '../screens/voice/CallOutcomeScreen';
 import { BuyCoinsScreen } from '../screens/wallet/BuyCoinsScreen';
 import { HowCoinsWorkScreen } from '../screens/wallet/HowCoinsWorkScreen';
 import { MyWalletScreen } from '../screens/wallet/MyWalletScreen';
-import { PaymentFailedScreen } from '../screens/wallet/PaymentFailedScreen';
-import { PaymentPendingScreen } from '../screens/wallet/PaymentPendingScreen';
-import { PaymentProcessingScreen } from '../screens/wallet/PaymentProcessingScreen';
-import { PaymentSuccessfulScreen } from '../screens/wallet/PaymentSuccessfulScreen';
 import { PaymentSupportScreen } from '../screens/wallet/PaymentSupportScreen';
 import { RefundDetailsScreen } from '../screens/wallet/RefundDetailsScreen';
 import { TransactionDetailsScreen } from '../screens/wallet/TransactionDetailsScreen';
@@ -198,20 +194,6 @@ export function RootNavigator() {
           />
           <Stack.Screen name="MyWallet" component={MyWalletScreen} />
           <Stack.Screen name="BuyCoins" component={BuyCoinsScreen} />
-          <Stack.Screen
-            name="PaymentProcessing"
-            component={PaymentProcessingScreen}
-            options={{ gestureEnabled: false }}
-          />
-          <Stack.Screen
-            name="PaymentSuccessful"
-            component={PaymentSuccessfulScreen}
-          />
-          <Stack.Screen name="PaymentFailed" component={PaymentFailedScreen} />
-          <Stack.Screen
-            name="PaymentPending"
-            component={PaymentPendingScreen}
-          />
           <Stack.Screen
             name="TransactionHistory"
             component={TransactionHistoryScreen}

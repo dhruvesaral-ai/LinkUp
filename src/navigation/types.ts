@@ -1,6 +1,5 @@
 import type { AudioRoute } from '../components/voice/AudioOutputSheet';
 import type { SystemStateKind } from '../components/system/SystemStateView';
-import type { CoinPackage } from '../data/coinPackages';
 import type { CreatorStatus, DiscoverCreator } from '../data/mockCreators';
 import type { DiscoveryCreator } from '../services/account.service';
 
@@ -106,23 +105,7 @@ export type RootStackParamList = {
   BuyCoins: {
     returnOrigin?: 'wallet' | 'chat' | 'call';
   } | undefined;
-  PaymentProcessing: {
-    selectedPackage: CoinPackage;
-  };
-  PaymentSuccessful: {
-    coinsPurchased: number;
-    transactionId: string;
-  };
-  PaymentFailed: {
-    selectedPackage?: CoinPackage;
-  };
-  PaymentPending: {
-    selectedPackage: CoinPackage;
-    referenceId: string;
-  };
-  TransactionHistory: {
-    initialEmpty?: boolean;
-  } | undefined;
+  TransactionHistory: undefined;
   TransactionDetails: {
     transactionId: string;
   };

@@ -13,7 +13,6 @@ type Props = {
   balance: number;
   ratePerMin: number;
   mode?: 'voice' | 'video' | 'chat';
-  onPurchase: (coins: number) => void;
   onViewAllPackages?: () => void;
   onClose: () => void;
 };
@@ -24,7 +23,6 @@ export function QuickRechargeSheet({
   balance,
   ratePerMin,
   mode = 'voice',
-  onPurchase,
   onViewAllPackages,
   onClose,
 }: Props) {
@@ -181,24 +179,9 @@ export function QuickRechargeSheet({
       </View>
 
       <View style={styles.actions}>
-        {selectedPkg && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Purchase · ${formatInrAmount(
-              selectedPkg.priceInr,
-            )}`}
-            onPress={() => onPurchase(selectedPkg.coins)}
-            style={({ pressed }) => [
-              styles.purchaseBtn,
-              pressed && styles.purchaseBtnPressed,
-            ]}
-          >
-            <Text style={[typography.labelLg, styles.purchaseText]}>
-              Purchase · {formatInrAmount(selectedPkg.priceInr)}
-            </Text>
-          </Pressable>
-        )}
-
+        <Text style={[typography.bodySm, styles.subtext]}>
+          Coin purchases are currently unavailable.
+        </Text>
         {onViewAllPackages ? (
           <Pressable
             accessibilityRole="button"
@@ -371,23 +354,6 @@ const styles = StyleSheet.create({
   },
   actions: {
     gap: 6,
-  },
-  purchaseBtn: {
-    width: '100%',
-    minHeight: 52,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: space.lg,
-    paddingVertical: 12,
-  },
-  purchaseBtnPressed: {
-    backgroundColor: colors.primaryDark,
-  },
-  purchaseText: {
-    color: colors.onPrimary,
-    fontVariant: ['tabular-nums'],
   },
   viewAllBtn: {
     paddingVertical: 8,
