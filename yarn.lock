@@ -4309,6 +4309,7 @@ __metadata:
     react-native-image-picker: ^8.2.0
     react-native-keychain: ^11.0.0
     react-native-permissions: ^5.4.2
+    react-native-razorpay: 3.0.0
     react-native-reanimated: ^4.8.1
     react-native-safe-area-context: ^5.11.1
     react-native-screens: ^4.31.0
@@ -9147,6 +9148,16 @@ __metadata:
     react-native-windows:
       optional: true
   checksum: 2d1f23a651e2a1a04dc5c9cb77a07eb09e8e2c8b9f40331bdbded8bf3b6555f3038e10f7acc73877587963db71a4d1eaeed2dbb201f73008a354518dbbf43ae0
+  languageName: node
+  linkType: hard
+
+"react-native-razorpay@npm:3.0.0":
+  version: 3.0.0
+  resolution: "react-native-razorpay@npm:3.0.0"
+  peerDependencies:
+    react: ">=16.8.0"
+    react-native: ">=0.66.0"
+  checksum: 415604544d69b822f59ec5e908874d9f4b904bd95b1c33a0971cffa2acd3abf2515ac9638b01d60b6c37104618f736585c182b30d8b08c64f5380b15aaf54b8c
   languageName: node
   linkType: hard
 
