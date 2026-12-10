@@ -229,7 +229,7 @@ export function FavouriteCreatorsScreen({ navigation }: Props) {
                       style={styles.creatorInfo}>
                       <View style={styles.avatarWrap}>
                         <Image
-                          source={{ uri: creator.photos[0] }}
+                          source={{ uri: liveById.get(creator.id)?.avatarUrl ?? creator.photos[0] }}
                           style={styles.avatar}
                           resizeMode="cover"
                         />

@@ -16,7 +16,7 @@ type Props = {
 export function CreatorCard({ creator, chatCoins, onPress, onChat }: Props) {
   const name = creator.displayName?.trim() || 'Creator';
   const title = creator.age === null ? name : `${name}, ${creator.age}`;
-  const cover = creator.photoUrls?.[0] ?? creator.avatarUrl;
+  const cover = creator.avatarUrl ?? creator.photoUrls?.[0];
 
   return (
     <Pressable

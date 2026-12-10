@@ -315,6 +315,7 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
                   <Pressable
                     key={`${creator.id}-photo-${index}`}
                     accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
                     accessibilityLabel={`Photo ${index + 1} of ${
                       creator.fullName
                     }`}
@@ -727,8 +728,9 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   thumb: {
-    flex: 1,
-    aspectRatio: 1,
+    width: 64,
+    height: 64,
+    flexShrink: 0,
     borderRadius: radii.md,
     overflow: 'hidden',
     borderWidth: 1,
