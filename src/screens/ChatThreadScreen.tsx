@@ -31,6 +31,10 @@ import { useChatContext } from '../context/ChatContext';
 import { useProfileSettings } from '../context/ProfileSettingsContext';
 import { useWallet } from '../context/WalletContext';
 import { findMockCreator } from '../data/mockCreators';
+import {
+  applyPlatformRates,
+  usePublishedPlan,
+} from '../hooks/usePricingCatalog';
 import type { RootStackParamList } from '../navigation/types';
 import { colors, radii, space, typography } from '../theme/tokens';
 import { pickProfilePhoto, takeProfilePhoto } from '../utils/profileMedia';
@@ -64,10 +68,12 @@ export function ChatThreadScreen({ navigation, route }: Props) {
     ensureConversationForCreator,
   } = useChatContext();
 
-  const creator = useMemo(
-    () => findMockCreator(peerId, peerName),
-    [peerId, peerName],
-  );
+  const {
+    data: plan,
+    failed: ratesFailed,
+    retry: retryRates,
+  } = usePublishedPlan();
+  const creator = applyPlatformRates(findMockCreator(peerId, peerName), plan);
   const chatId = rawChatId || `chat-${creator.id}`;
   const conversation = useMemo(
     () => conversations.find(item => item.id === chatId),
@@ -118,6 +124,7 @@ export function ChatThreadScreen({ navigation, route }: Props) {
 
   const startVoiceCall = () => {
     setVoiceConfirmOpen(false);
+    if (!plan) return;
     if (balance < creator.rates.voiceCoinsPerMin) {
       setInsufficientContext('voice');
       setInsufficientOpen(true);
@@ -128,6 +135,7 @@ export function ChatThreadScreen({ navigation, route }: Props) {
 
   const startVideoCall = () => {
     setVideoConfirmOpen(false);
+    if (!plan) return;
     if (balance < creator.rates.videoCoinsPerMin) {
       setInsufficientContext('video');
       setInsufficientOpen(true);
@@ -137,6 +145,7 @@ export function ChatThreadScreen({ navigation, route }: Props) {
   };
 
   const dispatchMessage = (text: string) => {
+    if (!plan) return;
     ensureConversationForCreator(creator.id);
     const result = sendTextMessage(chatId, text, creator.rates.chatCoins);
     if (!result.ok) {
@@ -150,7 +159,7 @@ export function ChatThreadScreen({ navigation, route }: Props) {
 
   const handleSendPress = () => {
     const text = draft.trim();
-    if (!text) return;
+    if (!text || !plan) return;
 
     if (balance < creator.rates.chatCoins) {
       setInsufficientOpen(true);
@@ -167,6 +176,7 @@ export function ChatThreadScreen({ navigation, route }: Props) {
 
   const handlePhotoChoice = async (source: 'camera' | 'gallery') => {
     setAttachSheetOpen(false);
+    if (!plan) return;
     const uri =
       source === 'camera' ? await takeProfilePhoto() : await pickProfilePhoto();
     if (!uri) return;
@@ -191,7 +201,8 @@ export function ChatThreadScreen({ navigation, route }: Props) {
     <ScreenSafeArea edges={['top', 'left', 'right']} style={styles.screen}>
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <IconCircleButton
@@ -204,7 +215,8 @@ export function ChatThreadScreen({ navigation, route }: Props) {
               accessibilityRole="button"
               accessibilityLabel={`View ${displayName} profile`}
               onPress={openProfile}
-              style={styles.peerIdentity}>
+              style={styles.peerIdentity}
+            >
               <View style={styles.avatarWrap}>
                 <Image
                   source={{ uri: avatarUri }}
@@ -230,7 +242,8 @@ export function ChatThreadScreen({ navigation, route }: Props) {
                 <View style={styles.peerNameRow}>
                   <Text
                     numberOfLines={1}
-                    style={[typography.labelLg, styles.peerName]}>
+                    style={[typography.labelLg, styles.peerName]}
+                  >
                     {displayName}
                   </Text>
                   {isVerified ? (
@@ -259,9 +272,13 @@ export function ChatThreadScreen({ navigation, route }: Props) {
                   ? 'Voice call unavailable while offline'
                   : `Voice call ${creator.firstName}`
               }
-              disabled={isOffline}
+              disabled={isOffline || !plan}
               onPress={() => setVoiceConfirmOpen(true)}
-              style={[styles.headerAction, isOffline && styles.headerActionDisabled]}>
+              style={[
+                styles.headerAction,
+                isOffline && styles.headerActionDisabled,
+              ]}
+            >
               <Feather
                 name="phone"
                 size={20}
@@ -276,9 +293,13 @@ export function ChatThreadScreen({ navigation, route }: Props) {
                   ? 'Video call unavailable while offline'
                   : `Video call ${creator.firstName}`
               }
-              disabled={isOffline}
+              disabled={isOffline || !plan}
               onPress={() => setVideoConfirmOpen(true)}
-              style={[styles.headerAction, isOffline && styles.headerActionDisabled]}>
+              style={[
+                styles.headerAction,
+                isOffline && styles.headerActionDisabled,
+              ]}
+            >
               <Feather
                 name="video"
                 size={20}
@@ -297,11 +318,7 @@ export function ChatThreadScreen({ navigation, route }: Props) {
 
         {isOffline ? (
           <View style={styles.offlineBanner}>
-            <Feather
-              name="clock"
-              size={18}
-              color={colors.onPrimaryLight}
-            />
+            <Feather name="clock" size={18} color={colors.onPrimaryLight} />
             <Text style={[typography.bodySm, styles.offlineBannerText]}>
               {creator.firstName} is currently offline. Paid messages are
               delivered right away and they&apos;ll reply when back online.
@@ -314,7 +331,8 @@ export function ChatThreadScreen({ navigation, route }: Props) {
           style={styles.messagesList}
           contentContainerStyle={styles.messagesContent}
           keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+        >
           <View style={styles.dateSeparatorWrap}>
             <View style={styles.dateSeparator}>
               <Text style={[typography.labelSm, styles.dateSeparatorText]}>
@@ -333,7 +351,8 @@ export function ChatThreadScreen({ navigation, route }: Props) {
               return (
                 <View
                   key={item.id}
-                  style={isUser ? styles.outgoingRow : styles.incomingRow}>
+                  style={isUser ? styles.outgoingRow : styles.incomingRow}
+                >
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="View photo full screen"
@@ -347,7 +366,8 @@ export function ChatThreadScreen({ navigation, route }: Props) {
                         caption: item.text,
                       })
                     }
-                    style={bubbleStyle}>
+                    style={bubbleStyle}
+                  >
                     <Image
                       source={{ uri: item.photoUri }}
                       style={styles.bubblePhoto}
@@ -359,7 +379,8 @@ export function ChatThreadScreen({ navigation, route }: Props) {
                           style={[
                             typography.bodyMd,
                             isUser ? styles.outgoingText : styles.incomingText,
-                          ]}>
+                          ]}
+                        >
                           {item.text}
                         </Text>
                       ) : null}
@@ -367,7 +388,8 @@ export function ChatThreadScreen({ navigation, route }: Props) {
                         style={[
                           typography.bodySm,
                           isUser ? styles.outgoingTime : styles.incomingTime,
-                        ]}>
+                        ]}
+                      >
                         {item.timeLabel}
                       </Text>
                     </View>
@@ -384,7 +406,8 @@ export function ChatThreadScreen({ navigation, route }: Props) {
                       accessibilityRole="button"
                       accessibilityLabel="Retry sending message"
                       onPress={() => retryFailedMessage(chatId, item.id)}
-                      style={styles.failedIconBtn}>
+                      style={styles.failedIconBtn}
+                    >
                       <MaterialIcons
                         name="priority-high"
                         size={18}
@@ -405,7 +428,8 @@ export function ChatThreadScreen({ navigation, route }: Props) {
                     accessibilityRole="button"
                     accessibilityLabel="Not sent. Tap to retry. No coins charged."
                     onPress={() => retryFailedMessage(chatId, item.id)}
-                    style={styles.retryPill}>
+                    style={styles.retryPill}
+                  >
                     <MaterialIcons
                       name="refresh"
                       size={14}
@@ -473,11 +497,20 @@ export function ChatThreadScreen({ navigation, route }: Props) {
           style={[
             styles.footer,
             { paddingBottom: Math.max(insets.bottom, 12) },
-          ]}>
+          ]}
+        >
           <View style={styles.costBar}>
-            <Text style={[typography.bodySm, styles.costText]}>
-              {creator.rates.chatCoins} coins/msg · Photo{' '}
-              {creator.rates.photoCoins} coins
+            <Text
+              style={[typography.bodySm, styles.costText]}
+              onPress={ratesFailed ? retryRates : undefined}
+            >
+              {plan
+                ? `${creator.rates.chatCoins} coins/msg · Photo ${creator.rates.photoCoins} coins`
+                : ratesFailed
+                ? 'Couldn’t load rates. Tap to retry.'
+                : plan === null
+                ? 'Rates haven’t been published yet.'
+                : 'Loading rates…'}
             </Text>
             <CoinBalancePill
               variant="compact"
@@ -489,12 +522,18 @@ export function ChatThreadScreen({ navigation, route }: Props) {
           <View style={styles.composerRow}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Attach photo (${creator.rates.photoCoins} coins)`}
+              accessibilityLabel={
+                plan
+                  ? `Attach photo (${creator.rates.photoCoins} coins)`
+                  : 'Attach photo'
+              }
+              disabled={!plan}
               onPress={() => setAttachSheetOpen(true)}
               style={({ pressed }) => [
                 styles.attachBtn,
                 pressed && styles.attachBtnPressed,
-              ]}>
+              ]}
+            >
               <Feather name="camera" size={22} color={colors.onSurface} />
             </Pressable>
 
@@ -516,12 +555,18 @@ export function ChatThreadScreen({ navigation, route }: Props) {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Send message (${creator.rates.chatCoins} coins)`}
+              accessibilityLabel={
+                plan
+                  ? `Send message (${creator.rates.chatCoins} coins)`
+                  : 'Send message'
+              }
+              disabled={!plan}
               onPress={handleSendPress}
               style={({ pressed }) => [
                 styles.sendBtn,
                 pressed && styles.sendBtnPressed,
-              ]}>
+              ]}
+            >
               <Feather name="send" size={20} color={colors.onPrimary} />
             </Pressable>
           </View>

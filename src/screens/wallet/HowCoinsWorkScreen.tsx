@@ -5,6 +5,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { IconCircleButton } from '../../components/IconCircleButton';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
 import { SoftButton } from '../../components/SoftButton';
+import { usePublishedPlan } from '../../hooks/usePricingCatalog';
 import type { RootStackParamList } from '../../navigation/types';
 import { colors, radii, space, typography } from '../../theme/tokens';
 
@@ -12,12 +13,32 @@ const coinIllustration = require('../../../assets/illustrations/coin-topup-illus
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HowCoinsWork'>;
 
-const TYPICAL_RATES = [
-  { icon: 'chat-bubble', label: 'Chat', rate: '5 coins / message' },
-  { icon: 'photo-camera', label: 'Photo sharing', rate: '20 coins / photo' },
-  { icon: 'call', label: 'Voice call', rate: '30 coins / minute' },
-  { icon: 'videocam', label: 'Video call', rate: '80 coins / minute' },
-];
+const RATE_LABELS = [
+  {
+    icon: 'chat-bubble',
+    label: 'Chat',
+    key: 'chatCoinsPerMessage',
+    unit: 'message',
+  },
+  {
+    icon: 'photo-camera',
+    label: 'Photo sharing',
+    key: 'photoCoinsPerPhoto',
+    unit: 'photo',
+  },
+  {
+    icon: 'call',
+    label: 'Voice call',
+    key: 'voiceCoinsPerMinute',
+    unit: 'minute',
+  },
+  {
+    icon: 'videocam',
+    label: 'Video call',
+    key: 'videoCoinsPerMinute',
+    unit: 'minute',
+  },
+] as const;
 
 const RULES = [
   {
@@ -38,7 +59,7 @@ const RULES = [
   {
     icon: 'visibility',
     title: 'Prices shown beforehand',
-    body: "You'll always see the creator's rate and your estimated talk time before confirming.",
+    body: 'Vibelo sets platform-wide rates for conversations with creators.',
   },
   {
     icon: 'timer',
@@ -54,10 +75,12 @@ const RULES = [
 
 /** Educational screen explaining coin pricing, connect-only billing, and typical rates. */
 export function HowCoinsWorkScreen({ navigation }: Props) {
+  const { data: plan, failed, retry } = usePublishedPlan();
   return (
     <ScreenSafeArea
       edges={['top', 'bottom', 'left', 'right']}
-      style={styles.screen}>
+      style={styles.screen}
+    >
       <View style={styles.header}>
         <IconCircleButton
           icon="arrow-left"
@@ -71,7 +94,8 @@ export function HowCoinsWorkScreen({ navigation }: Props) {
 
       <ScrollView
         contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.introBanner}>
           <View style={styles.bannerCoinWrap}>
             <Image
@@ -93,31 +117,41 @@ export function HowCoinsWorkScreen({ navigation }: Props) {
 
         <View style={styles.section}>
           <Text style={[typography.titleMd, styles.sectionTitle]}>
-            Typical rates
+            Platform rates
           </Text>
           <View style={styles.ratesCard}>
-            {TYPICAL_RATES.map((item, idx) => (
-              <React.Fragment key={item.label}>
-                {idx > 0 ? <View style={styles.divider} /> : null}
-                <View style={styles.rateRow}>
-                  <View style={styles.rateLeft}>
-                    <View style={styles.rateIconWrap}>
-                      <MaterialIcons
-                        name={item.icon}
-                        size={18}
-                        color={colors.onSurfaceSecondary}
-                      />
+            {plan ? (
+              RATE_LABELS.map((item, idx) => (
+                <React.Fragment key={item.label}>
+                  {idx > 0 ? <View style={styles.divider} /> : null}
+                  <View style={styles.rateRow}>
+                    <View style={styles.rateLeft}>
+                      <View style={styles.rateIconWrap}>
+                        <MaterialIcons
+                          name={item.icon}
+                          size={18}
+                          color={colors.onSurfaceSecondary}
+                        />
+                      </View>
+                      <Text style={[typography.labelMd, styles.rateLabel]}>
+                        {item.label}
+                      </Text>
                     </View>
-                    <Text style={[typography.labelMd, styles.rateLabel]}>
-                      {item.label}
+                    <Text style={[typography.labelMd, styles.rateValue]}>
+                      {plan[item.key]} coins / {item.unit}
                     </Text>
                   </View>
-                  <Text style={[typography.labelMd, styles.rateValue]}>
-                    {item.rate}
-                  </Text>
-                </View>
-              </React.Fragment>
-            ))}
+                </React.Fragment>
+              ))
+            ) : failed ? (
+              <SoftButton label="Retry loading rates" onPress={retry} />
+            ) : (
+              <Text style={typography.bodySm}>
+                {plan === null
+                  ? 'Rates haven’t been published yet.'
+                  : 'Loading rates…'}
+              </Text>
+            )}
           </View>
         </View>
 

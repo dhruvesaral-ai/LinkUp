@@ -14,11 +14,8 @@ import { IconCircleButton } from '../../components/IconCircleButton';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
 import { PurchaseConfirmationSheet } from '../../components/wallet/PurchaseConfirmationSheet';
 import { useWallet } from '../../context/WalletContext';
-import {
-  COIN_PACKAGES,
-  formatInrAmount,
-  type CoinPackage,
-} from '../../data/coinPackages';
+import { formatInrAmount } from '../../data/coinPackages';
+import { useCoinBundles } from '../../hooks/usePricingCatalog';
 import type { RootStackParamList } from '../../navigation/types';
 import { colors, radii, space, typography } from '../../theme/tokens';
 
@@ -30,11 +27,12 @@ type Props = NativeStackScreenProps<RootStackParamList, 'BuyCoins'>;
 export function BuyCoinsScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { balance } = useWallet();
-  const [selectedId, setSelectedId] = useState('pack-600');
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const { data: packages, failed, retry } = useCoinBundles();
+  const [selectedId, setSelectedId] = useState<string>();
+  const [confirmId, setConfirmId] = useState<string>();
 
-  const selectedPackage: CoinPackage =
-    COIN_PACKAGES.find(item => item.id === selectedId) ?? COIN_PACKAGES[2];
+  const selectedPackage =
+    packages?.find(item => item.id === selectedId) ?? packages?.[0];
 
   return (
     <ScreenSafeArea edges={['top', 'left', 'right']} style={styles.screen}>
@@ -59,7 +57,8 @@ export function BuyCoinsScreen({ navigation }: Props) {
 
       <ScrollView
         contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.hero}>
           <Text style={[typography.headlineLg, styles.headline]}>
             More coins. More conversations.
@@ -69,9 +68,20 @@ export function BuyCoinsScreen({ navigation }: Props) {
           </Text>
         </View>
 
+        {failed ? (
+          <Pressable accessibilityRole="button" onPress={retry}>
+            <Text style={styles.supporting}>
+              Couldn’t load coin bundles. Tap to retry.
+            </Text>
+          </Pressable>
+        ) : !packages?.length ? (
+          <Text style={styles.supporting}>
+            {packages ? 'No coin bundles available.' : 'Loading coin bundles…'}
+          </Text>
+        ) : null}
         <View style={styles.grid} accessibilityRole="radiogroup">
-          {COIN_PACKAGES.map(pkg => {
-            const active = pkg.id === selectedPackage.id;
+          {packages?.map(pkg => {
+            const active = pkg.id === selectedPackage?.id;
             return (
               <Pressable
                 key={pkg.id}
@@ -82,13 +92,15 @@ export function BuyCoinsScreen({ navigation }: Props) {
                   styles.pkgCard,
                   active ? styles.pkgActive : styles.pkgIdle,
                   pressed && !active && styles.pkgPressed,
-                ]}>
+                ]}
+              >
                 <View style={styles.pkgTopRow}>
                   <View
                     style={[
                       styles.pkgCoinCircle,
                       active ? styles.pkgCoinActive : styles.pkgCoinIdle,
-                    ]}>
+                    ]}
+                  >
                     <Image
                       source={coinIllustration}
                       style={styles.pkgCoinImg}
@@ -103,14 +115,16 @@ export function BuyCoinsScreen({ navigation }: Props) {
                         pkg.badge === 'Popular'
                           ? styles.popularBadge
                           : styles.bestValueBadge,
-                      ]}>
+                      ]}
+                    >
                       <Text
                         style={[
                           typography.labelSm,
                           pkg.badge === 'Popular'
                             ? styles.popularText
                             : styles.bestValueText,
-                        ]}>
+                        ]}
+                      >
                         {pkg.badge}
                       </Text>
                     </View>
@@ -122,14 +136,16 @@ export function BuyCoinsScreen({ navigation }: Props) {
                     style={[
                       typography.titleMd,
                       active ? styles.pkgCoinsActive : styles.pkgCoinsIdle,
-                    ]}>
+                    ]}
+                  >
                     {pkg.coins.toLocaleString('en-IN')} coins
                   </Text>
                   <Text
                     style={[
                       typography.labelMd,
                       active ? styles.pkgPriceActive : styles.pkgPriceIdle,
-                    ]}>
+                    ]}
+                  >
                     {formatInrAmount(pkg.priceInr)}
                   </Text>
                 </View>
@@ -139,35 +155,43 @@ export function BuyCoinsScreen({ navigation }: Props) {
         </View>
       </ScrollView>
 
-      <View
-        style={[
-          styles.footer,
-          { paddingBottom: Math.max(insets.bottom, 20) },
-        ]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Continue · ${formatInrAmount(selectedPackage.priceInr)}`}
-          onPress={() => setConfirmOpen(true)}
-          style={({ pressed }) => [
-            styles.continueBtn,
-            pressed && styles.continueBtnPressed,
-          ]}>
-          <Text style={[typography.labelLg, styles.continueText]}>
-            Continue · {formatInrAmount(selectedPackage.priceInr)}
-          </Text>
-        </Pressable>
-      </View>
+      {selectedPackage && (
+        <View
+          style={[
+            styles.footer,
+            { paddingBottom: Math.max(insets.bottom, 20) },
+          ]}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Continue · ${formatInrAmount(
+              selectedPackage.priceInr,
+            )}`}
+            onPress={() => setConfirmId(selectedPackage.id)}
+            style={({ pressed }) => [
+              styles.continueBtn,
+              pressed && styles.continueBtnPressed,
+            ]}
+          >
+            <Text style={[typography.labelLg, styles.continueText]}>
+              Continue · {formatInrAmount(selectedPackage.priceInr)}
+            </Text>
+          </Pressable>
+        </View>
+      )}
 
-      <PurchaseConfirmationSheet
-        visible={confirmOpen}
-        selectedPackage={selectedPackage}
-        currentBalance={balance}
-        onConfirm={() => {
-          setConfirmOpen(false);
-          navigation.navigate('PaymentProcessing', { selectedPackage });
-        }}
-        onCancel={() => setConfirmOpen(false)}
-      />
+      {selectedPackage && (
+        <PurchaseConfirmationSheet
+          visible={confirmId === selectedPackage.id}
+          selectedPackage={selectedPackage}
+          currentBalance={balance}
+          onConfirm={() => {
+            setConfirmId(undefined);
+            navigation.navigate('PaymentProcessing', { selectedPackage });
+          }}
+          onCancel={() => setConfirmId(undefined)}
+        />
+      )}
     </ScreenSafeArea>
   );
 }

@@ -2,11 +2,8 @@ import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { BottomSheetModal } from '../BottomSheetModal';
-import {
-  COIN_PACKAGES,
-  formatInrAmount,
-  QUICK_RECHARGE_PACKAGE_IDS,
-} from '../../data/coinPackages';
+import { formatInrAmount } from '../../data/coinPackages';
+import { useCoinBundles } from '../../hooks/usePricingCatalog';
 import { colors, radii, space, typography } from '../../theme/tokens';
 
 const coinIllustration = require('../../../assets/illustrations/coin-topup-illustration.png');
@@ -31,10 +28,9 @@ export function QuickRechargeSheet({
   onViewAllPackages,
   onClose,
 }: Props) {
-  const packages = COIN_PACKAGES.filter(item =>
-    QUICK_RECHARGE_PACKAGE_IDS.includes(item.id),
-  );
-  const [selectedId, setSelectedId] = useState('pack-600');
+  const { data, failed, retry } = useCoinBundles(visible);
+  const packages = data?.slice(0, 3) ?? [];
+  const [selectedId, setSelectedId] = useState<string>();
   const selectedPkg =
     packages.find(item => item.id === selectedId) ?? packages[1] ?? packages[0];
 
@@ -69,12 +65,9 @@ export function QuickRechargeSheet({
           style={({ pressed }) => [
             styles.closeBtn,
             pressed && styles.closeBtnPressed,
-          ]}>
-          <MaterialIcons
-            name="close"
-            size={18}
-            color={colors.onSurface}
-          />
+          ]}
+        >
+          <MaterialIcons name="close" size={18} color={colors.onSurface} />
         </Pressable>
       </View>
 
@@ -95,8 +88,19 @@ export function QuickRechargeSheet({
       </View>
 
       <View style={styles.packages} accessibilityRole="radiogroup">
+        {failed ? (
+          <Pressable accessibilityRole="button" onPress={retry}>
+            <Text style={styles.subtext}>
+              Couldn’t load coin bundles. Tap to retry.
+            </Text>
+          </Pressable>
+        ) : !packages.length ? (
+          <Text style={styles.subtext}>
+            {data ? 'No coin bundles available.' : 'Loading coin bundles…'}
+          </Text>
+        ) : null}
         {packages.map(pkg => {
-          const active = pkg.id === selectedId;
+          const active = pkg.id === selectedPkg?.id;
           return (
             <Pressable
               key={pkg.id}
@@ -107,7 +111,8 @@ export function QuickRechargeSheet({
                 styles.pkgCard,
                 active ? styles.pkgActive : styles.pkgIdle,
                 pressed && !active && styles.pkgPressed,
-              ]}>
+              ]}
+            >
               <View style={styles.pkgLeft}>
                 <View style={styles.coinCircle}>
                   <Image
@@ -122,7 +127,8 @@ export function QuickRechargeSheet({
                       style={[
                         typography.titleMd,
                         active ? styles.pkgTextActive : styles.pkgTextIdle,
-                      ]}>
+                      ]}
+                    >
                       {pkg.coins.toLocaleString('en-IN')} coins
                     </Text>
                     {pkg.badge ? (
@@ -137,7 +143,8 @@ export function QuickRechargeSheet({
                     style={[
                       typography.bodySm,
                       active ? styles.pkgSubActive : styles.pkgSubIdle,
-                    ]}>
+                    ]}
+                  >
                     {getEstimateLabel(pkg.coins)}
                   </Text>
                 </View>
@@ -149,14 +156,16 @@ export function QuickRechargeSheet({
                     typography.titleMd,
                     active ? styles.pkgTextActive : styles.pkgTextIdle,
                     styles.price,
-                  ]}>
+                  ]}
+                >
                   {formatInrAmount(pkg.priceInr)}
                 </Text>
                 <View
                   style={[
                     styles.radio,
                     active ? styles.radioActive : styles.radioIdle,
-                  ]}>
+                  ]}
+                >
                   {active ? (
                     <MaterialIcons
                       name="check"
@@ -172,25 +181,31 @@ export function QuickRechargeSheet({
       </View>
 
       <View style={styles.actions}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Purchase · ${formatInrAmount(selectedPkg.priceInr)}`}
-          onPress={() => onPurchase(selectedPkg.coins)}
-          style={({ pressed }) => [
-            styles.purchaseBtn,
-            pressed && styles.purchaseBtnPressed,
-          ]}>
-          <Text style={[typography.labelLg, styles.purchaseText]}>
-            Purchase · {formatInrAmount(selectedPkg.priceInr)}
-          </Text>
-        </Pressable>
+        {selectedPkg && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Purchase · ${formatInrAmount(
+              selectedPkg.priceInr,
+            )}`}
+            onPress={() => onPurchase(selectedPkg.coins)}
+            style={({ pressed }) => [
+              styles.purchaseBtn,
+              pressed && styles.purchaseBtnPressed,
+            ]}
+          >
+            <Text style={[typography.labelLg, styles.purchaseText]}>
+              Purchase · {formatInrAmount(selectedPkg.priceInr)}
+            </Text>
+          </Pressable>
+        )}
 
         {onViewAllPackages ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="View All Packages"
             onPress={onViewAllPackages}
-            style={styles.viewAllBtn}>
+            style={styles.viewAllBtn}
+          >
             <Text style={[typography.labelMd, styles.viewAllText]}>
               View All Packages
             </Text>

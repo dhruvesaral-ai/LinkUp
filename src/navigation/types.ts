@@ -2,6 +2,7 @@ import type { AudioRoute } from '../components/voice/AudioOutputSheet';
 import type { SystemStateKind } from '../components/system/SystemStateView';
 import type { CoinPackage } from '../data/coinPackages';
 import type { CreatorStatus, DiscoverCreator } from '../data/mockCreators';
+import type { DiscoveryCreator } from '../services/account.service';
 
 export type CallOutcomeKind =
   | 'busy'
@@ -14,6 +15,7 @@ export type CallMediaMode = 'voice' | 'video';
 export type RootStackParamList = {
   Onboarding: undefined;
   Main: undefined;
+  DiscoveryCreatorProfile: { creator: DiscoveryCreator };
   CreatorProfile: {
     creatorId: string;
     creator?: DiscoverCreator;

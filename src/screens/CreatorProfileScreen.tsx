@@ -29,6 +29,10 @@ import { useProfileSettings } from '../context/ProfileSettingsContext';
 import { useToast } from '../context/ToastContext';
 import { useWallet } from '../context/WalletContext';
 import { findMockCreator } from '../data/mockCreators';
+import {
+  applyPlatformRates,
+  usePublishedPlan,
+} from '../hooks/usePricingCatalog';
 import type { RootStackParamList } from '../navigation/types';
 import { colors, radii, space, typography } from '../theme/tokens';
 import { launchVideoCallFlow } from '../utils/videoCallLaunch';
@@ -45,8 +49,15 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
   const { isFavourite, toggleFavourite, blockCreatorAccount, blockedAccounts } =
     useProfileSettings();
   const { showToast } = useToast();
-  const creator =
-    route.params.creator ?? findMockCreator(route.params.creatorId);
+  const {
+    data: plan,
+    failed: ratesFailed,
+    retry: retryRates,
+  } = usePublishedPlan();
+  const creator = applyPlatformRates(
+    route.params.creator ?? findMockCreator(route.params.creatorId),
+    plan,
+  );
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [isPlayingVoice, setIsPlayingVoice] = useState(false);
@@ -71,6 +82,7 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
 
   const startVoiceCall = () => {
     setVoiceConfirmOpen(false);
+    if (!plan) return;
     if (balance < creator.rates.voiceCoinsPerMin) {
       setInsufficientContext('voice');
       return;
@@ -80,6 +92,7 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
 
   const startVideoCall = () => {
     setVideoConfirmOpen(false);
+    if (!plan) return;
     if (balance < creator.rates.videoCoinsPerMin) {
       setInsufficientContext('video');
       return;
@@ -157,13 +170,12 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
             style={[
               styles.heartHeaderBtn,
               savedFavourite && styles.heartHeaderBtnActive,
-            ]}>
+            ]}
+          >
             <MaterialIcons
               name={savedFavourite ? 'favorite' : 'favorite-border'}
               size={20}
-              color={
-                savedFavourite ? colors.onPrimaryLight : colors.onSurface
-              }
+              color={savedFavourite ? colors.onPrimaryLight : colors.onSurface}
             />
           </Pressable>
           <View style={styles.menuAnchor}>
@@ -173,76 +185,80 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
               accessibilityExpanded={menuOpen}
               onPress={() => setMenuOpen(open => !open)}
             />
-          {menuOpen ? (
-            <View style={styles.overflowMenu}>
-              <Pressable
-                accessibilityRole="menuitem"
-                onPress={() => {
-                  setMenuOpen(false);
-                  setReminderOpen(true);
-                }}
-                style={({ pressed }) => [
-                  styles.menuItem,
-                  pressed && styles.menuItemPressed,
-                ]}>
-                <Feather
-                  name="bell"
-                  size={18}
-                  color={colors.onSurfaceVariant}
-                />
-                <Text style={[typography.bodyMd, styles.menuLabel]}>
-                  {reminderEnabled
-                    ? 'Availability reminder on'
-                    : 'Notify when online'}
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="menuitem"
-                onPress={() => {
-                  setMenuOpen(false);
-                  setReportSheetOpen(true);
-                }}
-                style={({ pressed }) => [
-                  styles.menuItem,
-                  pressed && styles.menuItemPressed,
-                ]}>
-                <Feather
-                  name="flag"
-                  size={18}
-                  color={colors.onSurfaceVariant}
-                />
-                <Text style={[typography.bodyMd, styles.menuLabel]}>
-                  Report creator
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="menuitem"
-                onPress={() => {
-                  setMenuOpen(false);
-                  setBlockSheetOpen(true);
-                }}
-                style={({ pressed }) => [
-                  styles.menuItem,
-                  pressed && styles.menuItemPressed,
-                ]}>
-                <Feather
-                  name="slash"
-                  size={18}
-                  color={colors.onSurfaceVariant}
-                />
-                <Text style={[typography.bodyMd, styles.menuLabel]}>
-                  Block creator
-                </Text>
-              </Pressable>
-            </View>
-          ) : null}
+            {menuOpen ? (
+              <View style={styles.overflowMenu}>
+                <Pressable
+                  accessibilityRole="menuitem"
+                  onPress={() => {
+                    setMenuOpen(false);
+                    setReminderOpen(true);
+                  }}
+                  style={({ pressed }) => [
+                    styles.menuItem,
+                    pressed && styles.menuItemPressed,
+                  ]}
+                >
+                  <Feather
+                    name="bell"
+                    size={18}
+                    color={colors.onSurfaceVariant}
+                  />
+                  <Text style={[typography.bodyMd, styles.menuLabel]}>
+                    {reminderEnabled
+                      ? 'Availability reminder on'
+                      : 'Notify when online'}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="menuitem"
+                  onPress={() => {
+                    setMenuOpen(false);
+                    setReportSheetOpen(true);
+                  }}
+                  style={({ pressed }) => [
+                    styles.menuItem,
+                    pressed && styles.menuItemPressed,
+                  ]}
+                >
+                  <Feather
+                    name="flag"
+                    size={18}
+                    color={colors.onSurfaceVariant}
+                  />
+                  <Text style={[typography.bodyMd, styles.menuLabel]}>
+                    Report creator
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="menuitem"
+                  onPress={() => {
+                    setMenuOpen(false);
+                    setBlockSheetOpen(true);
+                  }}
+                  style={({ pressed }) => [
+                    styles.menuItem,
+                    pressed && styles.menuItemPressed,
+                  ]}
+                >
+                  <Feather
+                    name="slash"
+                    size={18}
+                    color={colors.onSurfaceVariant}
+                  />
+                  <Text style={[typography.bodyMd, styles.menuLabel]}>
+                    Block creator
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
           </View>
         </View>
       </View>
 
       <ScrollView
         contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.gallerySection}>
           <View style={styles.mainPhotoCard}>
             <Image
@@ -271,9 +287,12 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
                 <Pressable
                   key={`${creator.id}-photo-${index}`}
                   accessibilityRole="button"
-                  accessibilityLabel={`Photo ${index + 1} of ${creator.fullName}`}
+                  accessibilityLabel={`Photo ${index + 1} of ${
+                    creator.fullName
+                  }`}
                   onPress={() => setSelectedPhotoIndex(index)}
-                  style={[styles.thumb, active && styles.thumbActive]}>
+                  style={[styles.thumb, active && styles.thumbActive]}
+                >
                   <Image
                     source={{ uri }}
                     style={styles.thumbImg}
@@ -312,7 +331,8 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
             style={({ pressed }) => [
               styles.voicePlayBtn,
               pressed && styles.voicePlayBtnPressed,
-            ]}>
+            ]}
+          >
             <Feather
               name={isPlayingVoice ? 'pause' : 'play'}
               size={22}
@@ -387,36 +407,44 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
           <Text style={[typography.titleLg, styles.sectionTitle]}>
             Communication rates
           </Text>
-          <View style={styles.ratesGrid}>
-            <RateCard
-              icon="message-circle"
-              label="Chat"
-              rate={`${creator.rates.chatCoins} coins / message`}
-            />
-            <RateCard
-              icon="phone"
-              label="Voice call"
-              rate={`${creator.rates.voiceCoinsPerMin} coins / min`}
-            />
-            <RateCard
-              icon="video"
-              label="Video call"
-              rate={`${creator.rates.videoCoinsPerMin} coins / min`}
-            />
-            <RateCard
-              icon="camera"
-              label="Photo sharing"
-              rate={`${creator.rates.photoCoins} coins / photo`}
-            />
-          </View>
+          {plan ? (
+            <View style={styles.ratesGrid}>
+              <RateCard
+                icon="message-circle"
+                label="Chat"
+                rate={`${creator.rates.chatCoins} coins / message`}
+              />
+              <RateCard
+                icon="phone"
+                label="Voice call"
+                rate={`${creator.rates.voiceCoinsPerMin} coins / min`}
+              />
+              <RateCard
+                icon="video"
+                label="Video call"
+                rate={`${creator.rates.videoCoinsPerMin} coins / min`}
+              />
+              <RateCard
+                icon="camera"
+                label="Photo sharing"
+                rate={`${creator.rates.photoCoins} coins / photo`}
+              />
+            </View>
+          ) : ratesFailed ? (
+            <SoftButton label="Retry loading rates" onPress={retryRates} />
+          ) : (
+            <Text>
+              {plan === null
+                ? 'Rates haven’t been published yet.'
+                : 'Loading rates…'}
+            </Text>
+          )}
         </View>
       </ScrollView>
 
       <View
-        style={[
-          styles.footer,
-          { paddingBottom: Math.max(insets.bottom, 12) },
-        ]}>
+        style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}
+      >
         <SoftButton
           label="Chat"
           icon="message-circle"
@@ -426,6 +454,7 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
         />
         <SoftButton
           label="Voice"
+          disabled={!plan}
           icon="phone"
           variant="secondary"
           onPress={() =>
@@ -436,6 +465,7 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
         />
         <SoftButton
           label="Video"
+          disabled={!plan}
           icon="video"
           variant="secondary"
           onPress={() =>

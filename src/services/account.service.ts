@@ -50,6 +50,14 @@ export type Person = Pick<Account, 'id' | 'displayName' | 'avatarUrl' | 'vibe'> 
   hasMessaged: boolean;
 };
 
+export type DiscoveryCreator = Pick<
+  Account,
+  'id' | 'displayName' | 'avatarUrl' | 'shortBio' | 'languages' | 'vibe'
+> & {
+  age: number | null;
+  creatorSince: string;
+};
+
 type ProfilePatch = Partial<
   Pick<Account, 'displayName' | 'dateOfBirth' | 'gender' | 'avatarUrl' | 'vibe' | 'city' | 'shortBio' | 'languages' | 'location'>
 > & { completeOnboarding?: boolean; onboardingStep?: OnboardingStep };
@@ -84,6 +92,12 @@ export class AccountService {
   people(creatorsOnly = false) {
     return authService.http.get<{ people: Person[] }>(
       `/api/people?creators=${creatorsOnly}`,
+    );
+  }
+
+  discoveryCreators() {
+    return authService.http.get<{ creators: DiscoveryCreator[] }>(
+      '/api/discovery/creators',
     );
   }
 }

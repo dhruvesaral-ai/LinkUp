@@ -2,10 +2,8 @@ import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BottomSheetModal } from '../BottomSheetModal';
 import { SoftButton } from '../SoftButton';
-import {
-  formatInrAmount,
-  pickRecommendedPackage,
-} from '../../data/coinPackages';
+import { formatInrAmount } from '../../data/coinPackages';
+import { useCoinBundles } from '../../hooks/usePricingCatalog';
 import { colors, radii, space, typography } from '../../theme/tokens';
 
 const coinIllustration = require('../../../assets/illustrations/coin-topup-illustration.png');
@@ -39,7 +37,8 @@ export function InsufficientCoinsSheet({
   onCancel,
 }: Props) {
   const shortfall = Math.max(1, requiredCoins - currentBalance);
-  const recommended = pickRecommendedPackage(shortfall);
+  const { data: bundles } = useCoinBundles(visible);
+  const recommended = bundles?.find(bundle => bundle.coins >= shortfall);
 
   return (
     <BottomSheetModal visible={visible} onClose={onCancel}>
@@ -79,16 +78,19 @@ export function InsufficientCoinsSheet({
             {shortfall} coins
           </Text>
         </View>
-        <View style={styles.dividerRow}>
-          <Text style={[typography.labelMd, styles.recLabel]}>
-            Recommended pack
-          </Text>
-          <View style={styles.recPill}>
-            <Text style={[typography.labelMd, styles.recText]}>
-              {recommended.coins} coins · {formatInrAmount(recommended.priceInr)}
+        {recommended && (
+          <View style={styles.dividerRow}>
+            <Text style={[typography.labelMd, styles.recLabel]}>
+              Recommended pack
             </Text>
+            <View style={styles.recPill}>
+              <Text style={[typography.labelMd, styles.recText]}>
+                {recommended.coins} coins ·{' '}
+                {formatInrAmount(recommended.priceInr)}
+              </Text>
+            </View>
           </View>
-        </View>
+        )}
       </View>
 
       <View style={styles.actions}>
@@ -99,7 +101,8 @@ export function InsufficientCoinsSheet({
           style={({ pressed }) => [
             styles.primaryBtn,
             pressed && styles.primaryBtnPressed,
-          ]}>
+          ]}
+        >
           <Text style={[typography.labelLg, styles.primaryText]}>
             Get More Coins
           </Text>
