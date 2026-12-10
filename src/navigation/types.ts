@@ -15,7 +15,6 @@ export type CallMediaMode = 'voice' | 'video';
 export type RootStackParamList = {
   Onboarding: undefined;
   Main: undefined;
-  CreatorMedia: undefined;
   CreatorChat: { creatorId: string; displayName: string };
   CreatorProfile: {
     creatorId: string;

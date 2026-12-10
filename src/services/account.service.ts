@@ -62,10 +62,6 @@ export type DiscoveryCreator = Pick<
   voiceSampleUrl: string | null;
 };
 
-export type CreatorMedia = Pick<DiscoveryCreator, 'photoUrls' | 'voiceSampleUrl'>;
-
-const creatorMediaPath = '/api/me/creator/media';
-
 type ProfilePatch = Partial<
   Pick<Account, 'displayName' | 'dateOfBirth' | 'gender' | 'avatarUrl' | 'vibe' | 'city' | 'shortBio' | 'languages' | 'location'>
 > & { completeOnboarding?: boolean; onboardingStep?: OnboardingStep };
@@ -109,29 +105,6 @@ export class AccountService {
     );
   }
 
-  creatorMedia() {
-    return authService.http.get<{ media: CreatorMedia }>(creatorMediaPath);
-  }
-
-  saveCreatorPhotos(previousPhotoUrls: string[], photoUrls: string[]) {
-    return authService.http.put<{ media: CreatorMedia }>(creatorMediaPath, { previousPhotoUrls, photoUrls });
-  }
-
-  uploadCreatorPhoto(uri: string) {
-    const form = new FormData();
-    form.append('file', { uri, name: 'photo.jpg', type: 'application/octet-stream' });
-    return authService.http.post<{ media: CreatorMedia }>(creatorMediaPath + '/photos', form);
-  }
-
-  uploadCreatorVoice(file: { uri: string; name: string; type: string }) {
-    const form = new FormData();
-    form.append('file', file);
-    return authService.http.post<{ media: CreatorMedia }>(creatorMediaPath + '/voice', form);
-  }
-
-  removeCreatorVoice() {
-    return authService.http.delete<{ media: CreatorMedia }>(creatorMediaPath + '/voice');
-  }
 }
 
 export const accountService = new AccountService();
