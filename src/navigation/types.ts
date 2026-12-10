@@ -15,10 +15,12 @@ export type CallMediaMode = 'voice' | 'video';
 export type RootStackParamList = {
   Onboarding: undefined;
   Main: undefined;
-  DiscoveryCreatorProfile: { creator: DiscoveryCreator };
+  CreatorMedia: undefined;
+  CreatorChat: { creatorId: string; displayName: string };
   CreatorProfile: {
     creatorId: string;
     creator?: DiscoverCreator;
+    discoveryCreator?: DiscoveryCreator;
   };
   ChatSearch: undefined;
   ChatThread: {

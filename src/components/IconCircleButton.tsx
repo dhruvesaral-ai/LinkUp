@@ -12,6 +12,7 @@ type Props = {
   size?: number;
   iconSize?: number;
   accessibilityExpanded?: boolean;
+  disabled?: boolean;
 };
 
 export function IconCircleButton({
@@ -23,21 +24,20 @@ export function IconCircleButton({
   size = 40,
   iconSize = 20,
   accessibilityExpanded,
+  disabled = false,
 }: Props) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={
-        accessibilityExpanded !== undefined
-          ? { expanded: accessibilityExpanded }
-          : undefined
-      }
+      accessibilityState={{ expanded: accessibilityExpanded, disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.base,
         { width: size, height: size },
         bordered && styles.bordered,
+        disabled && styles.disabled,
         pressed && styles.pressed,
       ]}>
       <Feather name={icon} size={iconSize} color={colors.onSurface} />
@@ -53,6 +53,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.surfaceCard,
   },
+  disabled: { opacity: 0.45 },
   bordered: {
     borderWidth: 1,
     borderColor: colors.border,

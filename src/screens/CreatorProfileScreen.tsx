@@ -1,7 +1,9 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useEffect, useState } from 'react';
 import {
+  Alert,
   Image,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -37,6 +39,7 @@ import type { RootStackParamList } from '../navigation/types';
 import { colors, radii, space, typography } from '../theme/tokens';
 import { launchVideoCallFlow } from '../utils/videoCallLaunch';
 import { launchVoiceCallFlow } from '../utils/voiceCallLaunch';
+import { toCreatorProfile } from '../utils/discoveryCreator';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CreatorProfile'>;
 
@@ -54,8 +57,11 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
     failed: ratesFailed,
     retry: retryRates,
   } = usePublishedPlan();
+  const live = route.params.discoveryCreator;
   const creator = applyPlatformRates(
-    route.params.creator ?? findMockCreator(route.params.creatorId),
+    live
+      ? toCreatorProfile(live)
+      : route.params.creator ?? findMockCreator(route.params.creatorId),
     plan,
   );
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
@@ -65,7 +71,7 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
   const [voiceConfirmOpen, setVoiceConfirmOpen] = useState(false);
   const [videoConfirmOpen, setVideoConfirmOpen] = useState(false);
   const [reminderOpen, setReminderOpen] = useState(
-    creator.status === 'offline',
+    !live && creator.status === 'offline',
   );
   const [insufficientContext, setInsufficientContext] = useState<
     'voice' | 'video' | null
@@ -109,6 +115,13 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
   }, [isPlayingVoice]);
 
   const openChat = () => {
+    if (live) {
+      navigation.navigate('CreatorChat', {
+        creatorId: live.id,
+        displayName: creator.fullName,
+      });
+      return;
+    }
     navigation.navigate('ChatThread', {
       chatId: `chat-${creator.id}`,
       peerId: creator.id,
@@ -261,11 +274,21 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
       >
         <View style={styles.gallerySection}>
           <View style={styles.mainPhotoCard}>
-            <Image
-              source={{ uri: mainPhoto }}
-              style={styles.mainPhoto}
-              resizeMode="cover"
-            />
+            {mainPhoto ? (
+              <Image
+                source={{ uri: mainPhoto }}
+                style={styles.mainPhoto}
+                resizeMode="cover"
+              />
+            ) : (
+              <View style={[styles.mainPhoto, styles.photoPlaceholder]}>
+                <Feather
+                  name="user"
+                  size={48}
+                  color={colors.onSurfaceVariant}
+                />
+              </View>
+            )}
             <StatusPill
               status={creator.status}
               size="md"
@@ -280,34 +303,41 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
             />
           </View>
 
-          <View style={styles.thumbRow}>
-            {creator.photos.slice(0, 3).map((uri, index) => {
-              const active = index === selectedPhotoIndex;
-              return (
-                <Pressable
-                  key={`${creator.id}-photo-${index}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Photo ${index + 1} of ${
-                    creator.fullName
-                  }`}
-                  onPress={() => setSelectedPhotoIndex(index)}
-                  style={[styles.thumb, active && styles.thumbActive]}
-                >
-                  <Image
-                    source={{ uri }}
-                    style={styles.thumbImg}
-                    resizeMode="cover"
-                  />
-                </Pressable>
-              );
-            })}
-          </View>
+          {creator.photos.length > 1 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.thumbRow}
+            >
+              {creator.photos.slice(0, 5).map((uri, index) => {
+                const active = index === selectedPhotoIndex;
+                return (
+                  <Pressable
+                    key={`${creator.id}-photo-${index}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Photo ${index + 1} of ${
+                      creator.fullName
+                    }`}
+                    onPress={() => setSelectedPhotoIndex(index)}
+                    style={[styles.thumb, active && styles.thumbActive]}
+                  >
+                    <Image
+                      source={{ uri }}
+                      style={styles.thumbImg}
+                      resizeMode="cover"
+                    />
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
         </View>
 
         <View style={styles.bioSection}>
           <View style={styles.nameRow}>
             <Text style={[typography.headlineLg, styles.name]}>
-              {creator.fullName}, {creator.age}
+              {creator.fullName}
+              {creator.age > 0 ? `, ${creator.age}` : ''}
             </Text>
             {creator.isVerified ? (
               <VerifiedBadge
@@ -316,91 +346,109 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
               />
             ) : null}
           </View>
-          <Text style={[typography.bodyMd, styles.bio]}>{creator.bio}</Text>
+          {!!creator.bio && (
+            <Text style={[typography.bodyMd, styles.bio]}>{creator.bio}</Text>
+          )}
         </View>
 
-        <View style={styles.voiceCard}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              isPlayingVoice
-                ? 'Pause voice introduction'
-                : 'Play voice introduction'
-            }
-            onPress={() => setIsPlayingVoice(playing => !playing)}
-            style={({ pressed }) => [
-              styles.voicePlayBtn,
-              pressed && styles.voicePlayBtnPressed,
-            ]}
-          >
-            <Feather
-              name={isPlayingVoice ? 'pause' : 'play'}
-              size={22}
-              color={colors.onPrimary}
-            />
-          </Pressable>
+        {(!live || live.voiceSampleUrl) && (
+          <View style={styles.voiceCard}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                isPlayingVoice
+                  ? 'Pause voice introduction'
+                  : 'Play voice introduction'
+              }
+              onPress={() => {
+                if (live?.voiceSampleUrl) {
+                  void Linking.openURL(live.voiceSampleUrl).catch(() =>
+                    Alert.alert('Could not open the voice intro.'),
+                  );
+                } else setIsPlayingVoice(playing => !playing);
+              }}
+              style={({ pressed }) => [
+                styles.voicePlayBtn,
+                pressed && styles.voicePlayBtnPressed,
+              ]}
+            >
+              <Feather
+                name={isPlayingVoice ? 'pause' : 'play'}
+                size={22}
+                color={colors.onPrimary}
+              />
+            </Pressable>
 
-          <View style={styles.voiceMeta}>
-            <View style={styles.voiceHeader}>
-              <Text style={[typography.labelMd, styles.voiceLabel]}>
-                Voice intro
-              </Text>
-              <Text style={[typography.bodySm, styles.voiceDuration]}>
-                {creator.voiceIntroDuration}
-              </Text>
-            </View>
-            <View style={styles.waveformRow}>
-              {WAVEFORM_HEIGHTS.map((height, index) => {
-                const barColor =
-                  index < voiceStep - 1
-                    ? colors.primaryDark
-                    : index <= voiceStep
-                    ? colors.primary
-                    : colors.border;
-                return (
-                  <View
-                    key={`bar-${index}`}
-                    style={[
-                      styles.waveBar,
-                      { height, backgroundColor: barColor },
-                    ]}
-                  />
-                );
-              })}
+            <View style={styles.voiceMeta}>
+              <View style={styles.voiceHeader}>
+                <Text style={[typography.labelMd, styles.voiceLabel]}>
+                  Voice intro
+                </Text>
+                {!live && (
+                  <Text style={[typography.bodySm, styles.voiceDuration]}>
+                    {creator.voiceIntroDuration}
+                  </Text>
+                )}
+              </View>
+              {!live && (
+                <View style={styles.waveformRow}>
+                  {WAVEFORM_HEIGHTS.map((height, index) => {
+                    const barColor =
+                      index < voiceStep - 1
+                        ? colors.primaryDark
+                        : index <= voiceStep
+                        ? colors.primary
+                        : colors.border;
+                    return (
+                      <View
+                        key={`bar-${index}`}
+                        style={[
+                          styles.waveBar,
+                          { height, backgroundColor: barColor },
+                        ]}
+                      />
+                    );
+                  })}
+                </View>
+              )}
             </View>
           </View>
-        </View>
+        )}
 
         <View style={styles.chipsBlock}>
-          <View style={styles.chipGroup}>
-            <Text style={[typography.titleMd, styles.sectionTitle]}>
-              Languages
-            </Text>
-            <View style={styles.chipWrap}>
-              {creator.languages.map(language => (
-                <View key={language} style={styles.languageChip}>
-                  <Text style={[typography.labelMd, styles.chipText]}>
-                    {language}
-                  </Text>
-                </View>
-              ))}
+          {creator.languages.length > 0 && (
+            <View style={styles.chipGroup}>
+              <Text style={[typography.titleMd, styles.sectionTitle]}>
+                Languages
+              </Text>
+              <View style={styles.chipWrap}>
+                {creator.languages.map(language => (
+                  <View key={language} style={styles.languageChip}>
+                    <Text style={[typography.labelMd, styles.chipText]}>
+                      {language}
+                    </Text>
+                  </View>
+                ))}
+              </View>
             </View>
-          </View>
+          )}
 
-          <View style={styles.chipGroup}>
-            <Text style={[typography.titleMd, styles.sectionTitle]}>
-              Loves talking about
-            </Text>
-            <View style={styles.chipWrap}>
-              {creator.interests.map(interest => (
-                <View key={interest} style={styles.interestChip}>
-                  <Text style={[typography.labelMd, styles.chipText]}>
-                    {interest}
-                  </Text>
-                </View>
-              ))}
+          {creator.interests.length > 0 && (
+            <View style={styles.chipGroup}>
+              <Text style={[typography.titleMd, styles.sectionTitle]}>
+                Loves talking about
+              </Text>
+              <View style={styles.chipWrap}>
+                {creator.interests.map(interest => (
+                  <View key={interest} style={styles.interestChip}>
+                    <Text style={[typography.labelMd, styles.chipText]}>
+                      {interest}
+                    </Text>
+                  </View>
+                ))}
+              </View>
             </View>
-          </View>
+          )}
         </View>
 
         <View style={styles.ratesSection}>
@@ -454,7 +502,7 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
         />
         <SoftButton
           label="Voice"
-          disabled={!plan}
+          disabled={!plan || Boolean(live)}
           icon="phone"
           variant="secondary"
           onPress={() =>
@@ -465,7 +513,7 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
         />
         <SoftButton
           label="Video"
-          disabled={!plan}
+          disabled={!plan || Boolean(live)}
           icon="video"
           variant="secondary"
           onPress={() =>
@@ -581,6 +629,7 @@ function RateCard({
 }
 
 const styles = StyleSheet.create({
+  photoPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   screen: {
     backgroundColor: colors.surface,
   },

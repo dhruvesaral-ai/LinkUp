@@ -12,7 +12,8 @@ import { SearchCallHistoryScreen } from '../screens/calls/SearchCallHistoryScree
 import { ChatSearchScreen } from '../screens/ChatSearchScreen';
 import { ChatThreadScreen } from '../screens/ChatThreadScreen';
 import { CreatorProfileScreen } from '../screens/CreatorProfileScreen';
-import { DiscoveryCreatorProfileScreen } from '../screens/DiscoveryCreatorProfileScreen';
+import { CreatorMediaScreen } from '../screens/profile/CreatorMediaScreen';
+import { CreatorChatScreen } from '../screens/CreatorChatScreen';
 import { NotificationCentreScreen } from '../screens/notifications/NotificationCentreScreen';
 import { NotificationPermissionScreen } from '../screens/notifications/NotificationPermissionScreen';
 import { NotificationPreferencesScreen } from '../screens/notifications/NotificationPreferencesScreen';
@@ -144,7 +145,8 @@ export function RootNavigator() {
             <Stack.Screen name="Main" component={MainTabs} />
           )}
           <Stack.Screen name="CreatorProfile" component={CreatorProfileScreen} />
-          <Stack.Screen name="DiscoveryCreatorProfile" component={DiscoveryCreatorProfileScreen} />
+          <Stack.Screen name="CreatorMedia" component={CreatorMediaScreen} />
+          <Stack.Screen name="CreatorChat" component={CreatorChatScreen} />
           <Stack.Screen name="ChatSearch" component={ChatSearchScreen} />
           <Stack.Screen name="ChatThread" component={ChatThreadScreen} />
           <Stack.Screen

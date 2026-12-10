@@ -3,6 +3,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,6 +18,7 @@ import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { SoftButton } from '../components/SoftButton';
 import { VibeloLogo } from '../components/VibeloLogo';
 import { useCallsNotifications } from '../context/CallsNotificationsContext';
+import { useProfileContext } from '../context/ProfileContext';
 import { useProfileSettings } from '../context/ProfileSettingsContext';
 import { useWallet } from '../context/WalletContext';
 import { usePublishedPlan } from '../hooks/usePricingCatalog';
@@ -27,7 +30,7 @@ import {
 import { colors, space, typography } from '../theme/tokens';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
-type Filter = 'all' | 'new' | 'languages';
+type Filter = 'all' | 'online' | 'new' | 'languages';
 const NEW_CREATOR_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function DiscoverScreen() {
@@ -36,6 +39,7 @@ export function DiscoverScreen() {
   const { balance } = useWallet();
   const { unreadCount } = useCallsNotifications();
   const { blockedAccounts } = useProfileSettings();
+  const { account } = useProfileContext();
   const [creators, setCreators] = useState<DiscoveryCreator[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -80,14 +84,80 @@ export function DiscoverScreen() {
     language && languages.includes(language) ? language : undefined;
   const cutoff = Date.now() - NEW_CREATOR_WINDOW_MS;
   const filteredCreators = visibleCreators.filter(creator => {
+    if (filter === 'online') return creator.isOnline;
     if (filter === 'new') return Date.parse(creator.creatorSince) >= cutoff;
     if (filter === 'languages' && activeLanguage)
       return creator.languages.includes(activeLanguage);
     return true;
   });
-  const rows: DiscoveryCreator[][] = [];
-  for (let index = 0; index < filteredCreators.length; index += 2) {
-    rows.push(filteredCreators.slice(index, index + 2));
+  const onlineCreators = filteredCreators.filter(creator => creator.isOnline);
+  const preferred = new Set(
+    account?.languages.map(value => value.toLowerCase()),
+  );
+  const affinity = (creator: DiscoveryCreator) =>
+    creator.languages.filter(value => preferred.has(value.toLowerCase()))
+      .length;
+  const recommended = [...filteredCreators].sort(
+    (first, second) =>
+      affinity(second) - affinity(first) ||
+      Date.parse(second.creatorSince) - Date.parse(first.creatorSince),
+  );
+
+  const sections =
+    filter === 'all'
+      ? [
+          {
+            title: 'Available now',
+            creators: onlineCreators.slice(0, 4),
+            online: true,
+          },
+          {
+            title: 'Recommended for you',
+            creators: recommended,
+            online: false,
+          },
+        ]
+      : [
+          {
+            title:
+              filter === 'online'
+                ? 'Available now'
+                : filter === 'new'
+                ? 'New creators'
+                : 'Creators',
+            creators: filteredCreators,
+            online: filter === 'online',
+          },
+        ];
+
+  function renderRows(entries: DiscoveryCreator[]) {
+    const rows: DiscoveryCreator[][] = [];
+    for (let index = 0; index < entries.length; index += 2)
+      rows.push(entries.slice(index, index + 2));
+    return rows.map(row => (
+      <View key={row[0].id} style={styles.gridRow}>
+        {row.map(creator => (
+          <CreatorCard
+            key={creator.id}
+            creator={creator}
+            chatCoins={plan?.chatCoinsPerMessage}
+            onPress={() =>
+              navigation.navigate('CreatorProfile', {
+                creatorId: creator.id,
+                discoveryCreator: creator,
+              })
+            }
+            onChat={() =>
+              navigation.navigate('CreatorChat', {
+                creatorId: creator.id,
+                displayName: creator.displayName ?? 'Creator',
+              })
+            }
+          />
+        ))}
+        {row.length === 1 && <View style={styles.gridSpacer} />}
+      </View>
+    ));
   }
 
   return (
@@ -111,16 +181,31 @@ export function DiscoverScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={loading && creators.length > 0}
+            onRefresh={() => setRevision(value => value + 1)}
+          />
+        }
       >
         <View style={styles.section}>
           <Text style={[typography.displayLg, styles.headline]}>
             Find your vibe.
           </Text>
+          <Text style={[typography.bodyMd, styles.supporting]}>
+            Good conversations start here.
+          </Text>
           <View style={styles.chipsRow}>
             <FilterChip
-              label="All"
+              label="For You"
               active={filter === 'all'}
               onPress={() => setFilter('all')}
+            />
+            <FilterChip
+              label="Online"
+              showDot
+              active={filter === 'online'}
+              onPress={() => setFilter('online')}
             />
             <FilterChip
               label="New"
@@ -166,9 +251,6 @@ export function DiscoverScreen() {
         </View>
 
         <View style={styles.section}>
-          <Text style={[typography.titleLg, styles.headline]}>
-            {filter === 'new' ? 'New creators' : 'Creators'}
-          </Text>
           {loading && (
             <ActivityIndicator
               accessibilityLabel="Loading creators"
@@ -184,28 +266,49 @@ export function DiscoverScreen() {
               />
             </View>
           )}
-          {!loading && !failed && rows.length === 0 && (
+          {!loading && !failed && filteredCreators.length === 0 && (
             <Text style={styles.supporting}>
               {filter === 'all'
                 ? 'No creators to show yet.'
                 : 'No creators match this filter.'}
             </Text>
           )}
-          {rows.map(row => (
-            <View key={row[0].id} style={styles.gridRow}>
-              {row.map(creator => (
-                <CreatorCard
-                  key={creator.id}
-                  creator={creator}
-                  chatCoins={plan?.chatCoinsPerMessage}
-                  onPress={() =>
-                    navigation.navigate('DiscoveryCreatorProfile', { creator })
-                  }
-                />
-              ))}
-              {row.length === 1 && <View style={styles.gridSpacer} />}
-            </View>
-          ))}
+          {filteredCreators.length > 0 &&
+            sections.map(section => (
+              <View key={section.title} style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <Text style={[typography.titleLg, styles.headline]}>
+                    {section.title}
+                  </Text>
+                  {section.online && (
+                    <Text style={[typography.labelSm, styles.supporting]}>
+                      {onlineCreators.length} online
+                    </Text>
+                  )}
+                  {section.online &&
+                    filter === 'all' &&
+                    onlineCreators.length > 0 && (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setFilter('online')}
+                      >
+                        <Text style={[typography.labelMd, styles.supporting]}>
+                          See all
+                        </Text>
+                      </Pressable>
+                    )}
+                </View>
+                {section.creators.length ? (
+                  renderRows(section.creators)
+                ) : (
+                  <Text style={styles.supporting}>
+                    {section.online
+                      ? 'No creators online right now.'
+                      : 'No more creators to show.'}
+                  </Text>
+                )}
+              </View>
+            ))}
         </View>
       </ScrollView>
     </ScreenSafeArea>
@@ -240,6 +343,12 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   section: { gap: space.md },
+  sectionHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.sm,
+  },
   gridRow: { flexDirection: 'row', gap: space.md },
   gridSpacer: { flex: 1 },
 });

@@ -1,5 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React, { useMemo, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -23,10 +24,13 @@ import { useCallsNotifications } from '../../context/CallsNotificationsContext';
 import { useProfileSettings } from '../../context/ProfileSettingsContext';
 import { useWallet } from '../../context/WalletContext';
 import { type DiscoverCreator, MOCK_CREATORS } from '../../data/mockCreators';
+import { applyPlatformRates, usePublishedPlan } from '../../hooks/usePricingCatalog';
 import type { RootStackParamList } from '../../navigation/types';
+import { accountService, type DiscoveryCreator } from '../../services/account.service';
 import { colors, radii, space, typography } from '../../theme/tokens';
 import { launchVideoCallFlow } from '../../utils/videoCallLaunch';
 import { launchVoiceCallFlow } from '../../utils/voiceCallLaunch';
+import { toCreatorProfile } from '../../utils/discoveryCreator';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'FavouriteCreators'>;
 
@@ -35,6 +39,17 @@ export function FavouriteCreatorsScreen({ navigation }: Props) {
   const { balance } = useWallet();
   const { favouriteCreatorIds, toggleFavourite } = useProfileSettings();
   const { isReminderEnabled, setCreatorReminder } = useCallsNotifications();
+  const { data: plan } = usePublishedPlan();
+  const [liveCreators, setLiveCreators] = useState<DiscoveryCreator[]>([]);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    accountService.discoveryCreators().then(
+      result => { if (active) setLiveCreators(result.creators); },
+      () => {},
+    );
+    return () => { active = false; };
+  }, []));
+  const liveById = useMemo(() => new Map(liveCreators.map(item => [item.id, item])), [liveCreators]);
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'online'>('all');
@@ -51,8 +66,10 @@ export function FavouriteCreatorsScreen({ navigation }: Props) {
 
   const savedCreators = useMemo(
     () =>
-      MOCK_CREATORS.filter(creator => favouriteCreatorIds.includes(creator.id)),
-    [favouriteCreatorIds],
+      [...MOCK_CREATORS, ...liveCreators.map(toCreatorProfile)]
+        .filter(creator => favouriteCreatorIds.includes(creator.id))
+        .map(creator => applyPlatformRates(creator, plan)),
+    [favouriteCreatorIds, liveCreators, plan],
   );
 
   const visibleCreators = useMemo(() => {
@@ -68,6 +85,10 @@ export function FavouriteCreatorsScreen({ navigation }: Props) {
   }, [filter, previewEmpty, query, savedCreators]);
 
   const openChat = (creator: DiscoverCreator) => {
+    if (liveById.has(creator.id)) {
+      navigation.navigate('CreatorChat', { creatorId: creator.id, displayName: creator.fullName });
+      return;
+    }
     navigation.navigate('ChatThread', {
       chatId: `chat-${creator.id}`,
       peerId: creator.id,
@@ -202,6 +223,7 @@ export function FavouriteCreatorsScreen({ navigation }: Props) {
                         navigation.navigate('CreatorProfile', {
                           creatorId: creator.id,
                           creator,
+                          discoveryCreator: liveById.get(creator.id),
                         })
                       }
                       style={styles.creatorInfo}>
@@ -219,7 +241,7 @@ export function FavouriteCreatorsScreen({ navigation }: Props) {
                           <Text
                             numberOfLines={1}
                             style={[typography.titleMd, styles.name]}>
-                            {creator.firstName}, {creator.age}
+                            {creator.firstName}{creator.age > 0 ? `, ${creator.age}` : ''}
                           </Text>
                           {creator.isVerified ? <VerifiedBadge size={16} /> : null}
                         </View>
@@ -233,10 +255,10 @@ export function FavouriteCreatorsScreen({ navigation }: Props) {
                             ? 'On call'
                             : 'Offline'}
                         </Text>
-                        <Text style={[typography.labelSm, styles.rates]}>
+                        {(plan || !liveById.has(creator.id)) && <Text style={[typography.labelSm, styles.rates]}>
                           {creator.rates.chatCoins} coins/msg ·{' '}
                           {creator.rates.voiceCoinsPerMin}/min voice
-                        </Text>
+                        </Text>}
                       </View>
                     </Pressable>
 
@@ -288,7 +310,7 @@ export function FavouriteCreatorsScreen({ navigation }: Props) {
                           Notify Me
                         </Text>
                       </Pressable>
-                    ) : (
+                    ) : !liveById.has(creator.id) ? (
                       <Pressable
                         accessibilityRole="button"
                         onPress={() =>
@@ -313,7 +335,7 @@ export function FavouriteCreatorsScreen({ navigation }: Props) {
                             : 'Video Call'}
                         </Text>
                       </Pressable>
-                    )}
+                    ) : null}
                   </View>
                 </View>
               );
