@@ -37,6 +37,8 @@ export type UserProfile = {
   avatarUri?: string;
   location?: UserLocation;
   languages?: string[];
+  city?: string;
+  shortBio?: string;
   createdAt: string;
   creatorActive?: boolean;
   creatorUpiId?: string;

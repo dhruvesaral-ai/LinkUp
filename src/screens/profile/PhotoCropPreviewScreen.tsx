@@ -1,6 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { IconCircleButton } from '../../components/IconCircleButton';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
 import { SoftButton } from '../../components/SoftButton';
@@ -21,9 +21,18 @@ export function PhotoCropPreviewScreen({ navigation, route }: Props) {
     if (next) setPhotoUri(next);
   };
 
-  const handleSave = () => {
-    updateProfileFields({ avatarUri: photoUri });
-    navigation.goBack();
+  const [saving, setSaving] = useState(false);
+  const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await updateProfileFields({ avatarUri: photoUri });
+      navigation.goBack();
+    } catch (error) {
+      Alert.alert('Could not save your photo', error instanceof Error ? error.message : 'Try again shortly.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -65,7 +74,7 @@ export function PhotoCropPreviewScreen({ navigation, route }: Props) {
       </View>
 
       <View style={styles.footer}>
-        <SoftButton label="Save Photo" variant="primary" onPress={handleSave} />
+        <SoftButton label="Save Photo" variant="primary" loading={saving} onPress={handleSave} />
       </View>
     </ScreenSafeArea>
   );

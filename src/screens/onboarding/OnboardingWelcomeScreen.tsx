@@ -21,7 +21,7 @@ import { VibeloLogo } from '../../components/VibeloLogo';
 import { useOnboarding } from '../../context/OnboardingContext';
 import { useProfileContext } from '../../context/ProfileContext';
 import { MOCK_CREATORS } from '../../data/mockCreators';
-import type { OnboardingStackParamList } from '../../navigation/onboardingTypes';
+import { onboardingSteps, type OnboardingStackParamList } from '../../navigation/onboardingTypes';
 import { authService } from '../../services/auth.service';
 import { colors, radii, space, typography } from '../../theme/tokens';
 
@@ -35,7 +35,7 @@ const COLLAGE = {
 };
 
 export function OnboardingWelcomeScreen({ navigation }: Props) {
-  const { setSignedIn } = useOnboarding();
+  const { restoreDraft, resetDraft } = useOnboarding();
   const { account, acceptAccount, error: restoreError } = useProfileContext();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
@@ -44,6 +44,7 @@ export function OnboardingWelcomeScreen({ navigation }: Props) {
 
   const continuePreview = () => {
     setError(undefined);
+    resetDraft();
     navigation.navigate('Location');
   };
 
@@ -53,7 +54,8 @@ export function OnboardingWelcomeScreen({ navigation }: Props) {
     setLoading(true);
     setError(undefined);
     try {
-      if (!account) {
+      let user = account;
+      if (!user) {
         const { webClientId, iosClientId } = await authService.googleConfig();
         if (!webClientId) {
           throw new Error('Google sign-in is not configured on the backend.');
@@ -71,12 +73,16 @@ export function OnboardingWelcomeScreen({ navigation }: Props) {
         if (!result.data.idToken) {
           throw new Error('Google did not return an ID token.');
         }
-        const user = await authService.exchangeGoogleToken(result.data.idToken);
+        user = await authService.exchangeGoogleToken(result.data.idToken);
         await acceptAccount(user);
         if (user.onboardingCompletedAt) return;
       }
-      setSignedIn();
-      navigation.navigate('Location');
+      restoreDraft(user);
+      const lastStep = Math.max(0, onboardingSteps.indexOf(user.onboardingStep));
+      navigation.reset({
+        index: lastStep + 1,
+        routes: [{ name: 'Welcome' }, ...onboardingSteps.slice(0, lastStep + 1).map(name => ({ name }))],
+      });
     } catch (cause) {
       const message =
         cause instanceof Error
@@ -148,7 +154,7 @@ export function OnboardingWelcomeScreen({ navigation }: Props) {
             </Text>
           </View>
 
-          <GoogleSignInButton loading={loading} onPress={continueWithGoogle} />
+          <GoogleSignInButton loading={loading} onPress={continueWithGoogle} resume={Boolean(account)} />
 
           {error || restoreError ? (
             <Text accessibilityRole="alert" style={[typography.bodySm, styles.errorText]}>

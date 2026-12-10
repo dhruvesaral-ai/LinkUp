@@ -13,7 +13,7 @@ import Feather from 'react-native-vector-icons/Feather';
 import { IconCircleButton } from '../../components/IconCircleButton';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
 import { SoftButton } from '../../components/SoftButton';
-import { useOnboarding } from '../../context/OnboardingContext';
+import { useOnboardingStep } from '../../hooks/useOnboardingStep';
 import type { OnboardingStackParamList } from '../../navigation/onboardingTypes';
 import { colors, radii, space, typography } from '../../theme/tokens';
 import {
@@ -27,12 +27,10 @@ type Props = NativeStackScreenProps<OnboardingStackParamList, 'Location'>;
 const illustrationSource = require('../../../assets/illustrations/location-illustration.png');
 
 export function OnboardingLocationScreen({ navigation }: Props) {
-  const { patchDraft } = useOnboarding();
+  const { advance, saving } = useOnboardingStep(navigation);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [blocked, setBlocked] = useState(false);
-
-  const goNext = () => navigation.navigate('Gender');
 
   const allowLocation = async () => {
     setError(null);
@@ -55,7 +53,7 @@ export function OnboardingLocationScreen({ navigation }: Props) {
       }
 
       const coords = await getCurrentCoords();
-      patchDraft({
+      await advance('Gender', {
         location: {
           latitude: coords.latitude,
           longitude: coords.longitude,
@@ -63,7 +61,6 @@ export function OnboardingLocationScreen({ navigation }: Props) {
         },
         locationSkipped: false,
       });
-      goNext();
     } catch {
       setError(
         'Could not read your location right now. You can retry or tap Not Now.',
@@ -74,8 +71,7 @@ export function OnboardingLocationScreen({ navigation }: Props) {
   };
 
   const skipForNow = () => {
-    patchDraft({ location: undefined, locationSkipped: true });
-    goNext();
+    void advance('Gender', { location: undefined, locationSkipped: true });
   };
 
   return (
@@ -141,7 +137,7 @@ export function OnboardingLocationScreen({ navigation }: Props) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Allow Location"
-          disabled={loading}
+          disabled={loading || saving}
           onPress={() => {
             void allowLocation();
           }}
@@ -162,6 +158,7 @@ export function OnboardingLocationScreen({ navigation }: Props) {
         <SoftButton
           label="Not Now"
           variant="secondary"
+          disabled={loading || saving}
           onPress={skipForNow}
         />
       </View>

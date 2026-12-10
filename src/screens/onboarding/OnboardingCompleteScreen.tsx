@@ -2,6 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   StyleSheet,
@@ -22,17 +23,21 @@ const illustrationSource = require('../../../assets/illustrations/profile-comple
 
 export function OnboardingCompleteScreen({ navigation }: Props) {
   const { draft } = useOnboarding();
-  const { account, saveProfile, completePreviewOnboarding } =
+  const { finishOnboarding, completePreviewOnboarding } =
     useProfileContext();
   const [saving, setSaving] = useState(false);
 
   const exploreVibelo = async () => {
     if (saving) return;
+    if (!draft.displayName.trim() || !draft.gender || !draft.dateOfBirth) {
+      Alert.alert('Profile details required', 'Go back and finish your profile details.');
+      return;
+    }
     setSaving(true);
     const nextProfile: UserProfile = {
-      displayName: draft.displayName.trim() || 'Riya',
-      gender: draft.gender ?? 'woman',
-      dateOfBirth: draft.dateOfBirth || '1999-08-14',
+      displayName: draft.displayName.trim(),
+      gender: draft.gender,
+      dateOfBirth: draft.dateOfBirth,
       vibe: '',
       avatarUri: draft.avatarUri,
       location: draft.location,
@@ -41,13 +46,13 @@ export function OnboardingCompleteScreen({ navigation }: Props) {
     };
 
     try {
-      if (account) {
-        await saveProfile(nextProfile);
+      if (draft.signedInWithGoogle) {
+        await finishOnboarding();
       } else {
         completePreviewOnboarding(nextProfile);
       }
-    } catch {
-      completePreviewOnboarding(nextProfile);
+    } catch (error) {
+      Alert.alert('Could not save your profile', error instanceof Error ? error.message : 'Try again shortly.');
     } finally {
       setSaving(false);
     }

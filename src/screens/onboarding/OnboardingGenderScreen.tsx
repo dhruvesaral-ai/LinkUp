@@ -7,6 +7,7 @@ import {
   OnboardingStepHeader,
 } from '../../components/OnboardingChrome';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
+import { useOnboardingStep } from '../../hooks/useOnboardingStep';
 import { useOnboarding } from '../../context/OnboardingContext';
 import type { OnboardingStackParamList } from '../../navigation/onboardingTypes';
 import { colors, radii, space, typography } from '../../theme/tokens';
@@ -24,6 +25,7 @@ const OPTIONS: { label: string; value: Gender; icon: string }[] = [
 
 export function OnboardingGenderScreen({ navigation }: Props) {
   const { draft, setGender } = useOnboarding();
+  const { advance, saving } = useOnboardingStep(navigation);
 
   return (
     <ScreenSafeArea edges={['top', 'left', 'right']} style={styles.screen}>
@@ -99,8 +101,9 @@ export function OnboardingGenderScreen({ navigation }: Props) {
       </ScrollView>
 
       <OnboardingFooter
+        loading={saving}
         disabled={!draft.gender}
-        onPress={() => navigation.navigate('DateOfBirth')}
+        onPress={() => void advance('DateOfBirth', { gender: draft.gender })}
       />
     </ScreenSafeArea>
   );

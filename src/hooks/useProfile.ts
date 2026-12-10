@@ -6,7 +6,8 @@ import {
   type UpdateCreatorPayload,
 } from '../services/account.service';
 import { authService } from '../services/auth.service';
-import type { Gender, UserProfile } from '../types';
+import type { Gender, OnboardingDraft, UserProfile } from '../types';
+import type { OnboardingStep } from '../navigation/onboardingTypes';
 import { STORAGE_KEYS } from '../storage/keys';
 
 const genders = {
@@ -16,13 +17,16 @@ const genders = {
   other: 'NON_BINARY',
   'prefer-not-to-say': 'PREFER_NOT_TO_SAY',
 } as const;
-const fromGender = {
+export const fromGender = {
   WOMAN: 'woman',
   MAN: 'man',
   NON_BINARY: 'non-binary',
   PREFER_NOT_TO_SAY: 'prefer-not-to-say',
 } as const;
 type LocalProfile = Pick<UserProfile, 'avatarUri' | 'location'>;
+
+const resolveAvatar = async (uri: string | null | undefined) =>
+  uri && !uri.startsWith('https://') ? accountService.uploadAvatar(uri) : uri;
 
 export function useProfile() {
   const [account, setAccount] = useState<Account | null>(null);
@@ -79,29 +83,27 @@ export function useProfile() {
     return unsubscribe;
   }, [acceptAccount, refresh]);
 
-  const saveProfile = useCallback(async (next: UserProfile) => {
+  const saveOnboardingStep = useCallback(async (
+    step: OnboardingStep,
+    patch: Partial<OnboardingDraft>,
+  ) => {
+    const avatarUrl = 'avatarUri' in patch ? await resolveAvatar(patch.avatarUri ?? null) : undefined;
     const { user } = await accountService.updateMe({
-      displayName: next.displayName,
-      gender: genders[next.gender],
-      dateOfBirth: next.dateOfBirth,
-      avatarUrl: next.avatarUri?.startsWith('https://')
-        ? next.avatarUri
-        : undefined,
-      vibe: next.vibe,
-      completeOnboarding: true,
+      displayName: patch.displayName?.trim(),
+      gender: patch.gender ? genders[patch.gender] : undefined,
+      dateOfBirth: patch.dateOfBirth,
+      avatarUrl,
+      languages: patch.languages,
+      location: 'location' in patch ? patch.location ?? null : undefined,
+      onboardingStep: step,
     });
-    const deviceData = {
-      avatarUri: next.avatarUri?.startsWith('https://')
-        ? undefined
-        : next.avatarUri,
-      location: next.location,
-    };
-    await AsyncStorage.setItem(
-      `${STORAGE_KEYS.profile}:${user.id}`,
-      JSON.stringify(deviceData),
-    ).catch(() => undefined);
-    setLocal(deviceData);
-    setAccount(user);
+    setAccount(current => current?.id === user.id ? user : current);
+    return user;
+  }, []);
+
+  const finishOnboarding = useCallback(async () => {
+    const { user } = await accountService.updateMe({ completeOnboarding: true });
+    setAccount(current => current?.id === user.id ? user : current);
   }, []);
 
   const completePreviewOnboarding = useCallback((next: UserProfile) => {
@@ -121,13 +123,29 @@ export function useProfile() {
   );
 
   const updateProfile = useCallback(
-    async (patch: Partial<UserProfile>) => {
+    async (patch: Partial<Omit<UserProfile, 'avatarUri'>> & { avatarUri?: string | null }) => {
       if (!account) return;
-      if (patch.creatorActive !== undefined) {
-        await updateCreator({ isActive: patch.creatorActive });
+      const { user } = await accountService.updateMe({
+        displayName: patch.displayName,
+        gender: patch.gender === undefined ? undefined : genders[patch.gender],
+        avatarUrl: await resolveAvatar(patch.avatarUri),
+        city: patch.city,
+        shortBio: patch.shortBio,
+        languages: patch.languages,
+        location: patch.location,
+      });
+      if (patch.avatarUri !== undefined || patch.location !== undefined) {
+        const legacy = {
+          avatarUri: patch.avatarUri === undefined ? local.avatarUri : undefined,
+          location: patch.location === undefined ? local.location : undefined,
+        };
+        await AsyncStorage.setItem(`${STORAGE_KEYS.profile}:${user.id}`, JSON.stringify(legacy))
+          .catch(() => undefined);
+        setLocal(legacy);
       }
+      setAccount(current => current?.id === user.id ? user : current);
     },
-    [account, updateCreator],
+    [account, local],
   );
 
   const profile: UserProfile | null =
@@ -142,7 +160,10 @@ export function useProfile() {
           dateOfBirth: account.dateOfBirth.slice(0, 10),
           vibe: account.vibe ?? '',
           avatarUri: account.avatarUrl ?? local.avatarUri,
-          location: local.location,
+          location: account.location ?? local.location,
+          languages: account.languages,
+          city: account.city ?? undefined,
+          shortBio: account.shortBio ?? undefined,
           createdAt: account.createdAt,
           creatorActive: account.creatorProfile?.isActive,
           creatorUpiId: account.creatorProfile?.upiId ?? undefined,
@@ -167,7 +188,8 @@ export function useProfile() {
     error,
     refresh,
     acceptAccount,
-    saveProfile,
+    saveOnboardingStep,
+    finishOnboarding,
     completePreviewOnboarding,
     updateCreator,
     updateProfile,

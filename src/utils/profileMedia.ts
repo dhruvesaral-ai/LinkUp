@@ -1,27 +1,39 @@
+import { PermissionsAndroid, Platform } from 'react-native';
+
 type ImagePickerModule = typeof import('react-native-image-picker');
 
 async function launchPicker(source: 'camera' | 'gallery'): Promise<string | undefined> {
-  let picker: ImagePickerModule;
-  try {
-    picker = await import('react-native-image-picker');
-  } catch {
-    return undefined;
+  if (source === 'camera' && Platform.OS === 'android') {
+    const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA);
+    if (result !== PermissionsAndroid.RESULTS.GRANTED) {
+      throw new Error('Allow camera access in Settings or choose a photo from your gallery.');
+    }
   }
+
+  const picker: ImagePickerModule = await import('react-native-image-picker');
 
   const launch =
     source === 'camera' ? picker.launchCamera : picker.launchImageLibrary;
 
-  return new Promise(resolve => {
+  return new Promise((resolve, reject) => {
     launch(
       {
         mediaType: 'photo',
+        assetRepresentationMode: 'compatible',
         quality: 0.8,
         maxWidth: 1200,
         maxHeight: 1200,
       },
       response => {
-        if (response.didCancel || response.errorCode) {
+        if (response.didCancel) {
           resolve(undefined);
+          return;
+        }
+        if (response.errorCode) {
+          const message = response.errorCode === 'permission'
+            ? 'Allow photo access in Settings and try again.'
+            : source === 'camera' ? 'Could not open the camera.' : 'Could not open the photo gallery.';
+          reject(new Error(message));
           return;
         }
         resolve(response.assets?.[0]?.uri);

@@ -14,6 +14,7 @@ import {
   OnboardingStepHeader,
 } from '../../components/OnboardingChrome';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
+import { useOnboardingStep } from '../../hooks/useOnboardingStep';
 import { useOnboarding } from '../../context/OnboardingContext';
 import type { OnboardingStackParamList } from '../../navigation/onboardingTypes';
 import { colors, radii, space, typography } from '../../theme/tokens';
@@ -51,6 +52,7 @@ function pad2(n: number) {
 
 export function OnboardingDateOfBirthScreen({ navigation }: Props) {
   const { draft, patchDraft } = useOnboarding();
+  const { advance, saving } = useOnboardingStep(navigation);
   const [showPicker, setShowPicker] = useState(false);
   const [DateTimePicker, setDateTimePicker] =
     useState<DateTimePickerComponent | null>(null);
@@ -201,13 +203,9 @@ export function OnboardingDateOfBirthScreen({ navigation }: Props) {
       </ScrollView>
 
       <OnboardingFooter
+        loading={saving}
         disabled={!isAdult}
-        onPress={() => {
-          if (!isIsoDate(draft.dateOfBirth)) {
-            patchDraft({ dateOfBirth: currentIso });
-          }
-          navigation.navigate('Name');
-        }}
+        onPress={() => void advance('Name', { dateOfBirth: currentIso })}
       />
     </ScreenSafeArea>
   );

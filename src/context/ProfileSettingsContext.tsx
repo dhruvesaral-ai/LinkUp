@@ -1,3 +1,4 @@
+import type { UserProfile } from '../types';
 import React, {
   createContext,
   useCallback,
@@ -56,6 +57,7 @@ type ProfileOverrides = {
   avatarUri?: string | null;
   city?: string;
   shortBio?: string;
+  location?: UserProfile['location'];
   languages?: string[];
 };
 
@@ -99,7 +101,7 @@ type ProfileSettingsContextValue = {
   favouriteCreatorIds: string[];
   blockedAccounts: BlockedCreatorEntry[];
   privacy: PrivacySettingsState;
-  updateProfileFields: (patch: ProfileOverrides) => void;
+  updateProfileFields: (patch: ProfileOverrides) => Promise<void>;
   toggleFavourite: (creatorId: string) => void;
   isFavourite: (creatorId: string) => boolean;
   unblockAccount: (creatorId: string) => void;
@@ -116,7 +118,7 @@ export function ProfileSettingsProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const { profile, account } = useProfileContext();
+  const { profile, account, updateProfile } = useProfileContext();
   const [overrides, setOverrides] = useState<ProfileOverrides>({});
   const [favouriteCreatorIds, setFavouriteCreatorIds] = useState<string[]>([
     MOCK_CREATORS[0].id,
@@ -126,34 +128,23 @@ export function ProfileSettingsProvider({
     useState<BlockedCreatorEntry[]>(INITIAL_BLOCKED);
   const [privacy, setPrivacy] = useState<PrivacySettingsState>(INITIAL_PRIVACY);
 
-  const displayName =
-    overrides.displayName ?? profile?.displayName ?? 'Rohan Kapoor';
-  const gender: Gender = overrides.gender ?? profile?.gender ?? 'man';
-  const dateOfBirth = profile?.dateOfBirth ?? '1998-05-12';
-  const avatarUri =
-    overrides.avatarUri === null
-      ? undefined
-      : overrides.avatarUri ?? profile?.avatarUri ?? DEFAULT_FALLBACK_AVATAR;
-  const city = overrides.city ?? 'Bengaluru, Karnataka';
-  const languages = useMemo(
-    () =>
-      overrides.languages ??
-      profile?.languages ?? ['English', 'Hindi', 'Kannada'],
-    [overrides.languages, profile?.languages],
-  );
-  const shortBio =
-    overrides.shortBio ??
-    (profile?.vibe?.trim()
-      ? profile.vibe
-      : 'Product designer who loves filter coffee, indie music, and thoughtful late-evening chats.');
-
-  const email = 'rohan.kapoor@gmail.com';
+  const preview = account ? {} : overrides;
+  const displayName = preview.displayName ?? profile?.displayName ?? '';
+  const gender: Gender = preview.gender ?? profile?.gender ?? 'prefer-not-to-say';
+  const dateOfBirth = profile?.dateOfBirth ?? '';
+  const avatarUri = preview.avatarUri === null
+    ? undefined
+    : preview.avatarUri ?? profile?.avatarUri ?? (account ? undefined : DEFAULT_FALLBACK_AVATAR);
+  const city = preview.city ?? profile?.city ?? '';
+  const languages = preview.languages ?? profile?.languages ?? [];
+  const shortBio = preview.shortBio ?? profile?.shortBio ?? '';
+  const email = account?.email ?? '';
   const memberSinceLabel = useMemo(() => {
     const raw = profile?.createdAt ?? account?.createdAt;
-    if (!raw) return '14 August 2024';
+    if (!raw) return '';
     const d = new Date(raw);
     return Number.isNaN(d.getTime())
-      ? '14 August 2024'
+      ? ''
       : d.toLocaleDateString('en-IN', {
           day: 'numeric',
           month: 'long',
@@ -161,9 +152,13 @@ export function ProfileSettingsProvider({
         });
   }, [account?.createdAt, profile?.createdAt]);
 
-  const updateProfileFields = useCallback((patch: ProfileOverrides) => {
-    setOverrides(prev => ({ ...prev, ...patch }));
-  }, []);
+  const updateProfileFields = useCallback(async (patch: ProfileOverrides) => {
+    if (account) {
+      await updateProfile(patch);
+    } else {
+      setOverrides(prev => ({ ...prev, ...patch }));
+    }
+  }, [account, updateProfile]);
 
   const toggleFavourite = useCallback((creatorId: string) => {
     setFavouriteCreatorIds(prev =>

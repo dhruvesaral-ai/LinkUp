@@ -1,6 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { IconCircleButton } from '../../components/IconCircleButton';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
 import { SoftButton } from '../../components/SoftButton';
@@ -27,11 +27,18 @@ export function LanguagePreferencesProfileScreen({ navigation }: Props) {
     );
   };
 
-  const handleSave = () => {
-    updateProfileFields({
-      languages: selected.length > 0 ? selected : ['English'],
-    });
-    navigation.goBack();
+  const [saving, setSaving] = useState(false);
+  const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await updateProfileFields({ languages: selected.length > 0 ? selected : ['English'] });
+      navigation.goBack();
+    } catch (error) {
+      Alert.alert('Could not save your languages', error instanceof Error ? error.message : 'Try again shortly.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -91,7 +98,7 @@ export function LanguagePreferencesProfileScreen({ navigation }: Props) {
         <SoftButton
           label="Save Preferences"
           variant="primary"
-          onPress={handleSave}
+          loading={saving} onPress={handleSave}
         />
       </View>
     </ScreenSafeArea>

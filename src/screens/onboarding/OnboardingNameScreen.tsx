@@ -14,6 +14,7 @@ import {
   OnboardingStepHeader,
 } from '../../components/OnboardingChrome';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
+import { useOnboardingStep } from '../../hooks/useOnboardingStep';
 import { useOnboarding } from '../../context/OnboardingContext';
 import type { OnboardingStackParamList } from '../../navigation/onboardingTypes';
 import { colors, radii, space, typography } from '../../theme/tokens';
@@ -22,9 +23,13 @@ type Props = NativeStackScreenProps<OnboardingStackParamList, 'Name'>;
 
 export function OnboardingNameScreen({ navigation }: Props) {
   const { draft, patchDraft } = useOnboarding();
+  const { advance, saving } = useOnboardingStep(navigation);
   const [focused, setFocused] = useState(false);
 
   const canContinue = draft.displayName.trim().length > 0;
+  const submitName = () => {
+    if (canContinue) void advance('ProfilePicture', { displayName: draft.displayName.trim() });
+  };
 
   return (
     <ScreenSafeArea edges={['top', 'left', 'right']} style={styles.screen}>
@@ -65,9 +70,7 @@ export function OnboardingNameScreen({ navigation }: Props) {
               autoCorrect={false}
               maxLength={40}
               returnKeyType="done"
-              onSubmitEditing={() => {
-                if (canContinue) navigation.navigate('ProfilePicture');
-              }}
+              onSubmitEditing={submitName}
               style={[styles.input, focused && styles.inputFocused]}
             />
             <Text style={[typography.bodySm, styles.hint]}>
@@ -77,8 +80,9 @@ export function OnboardingNameScreen({ navigation }: Props) {
         </ScrollView>
 
         <OnboardingFooter
+          loading={saving}
           disabled={!canContinue}
-          onPress={() => navigation.navigate('ProfilePicture')}
+          onPress={submitName}
         />
       </KeyboardAvoidingView>
     </ScreenSafeArea>

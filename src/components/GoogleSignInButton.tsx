@@ -6,13 +6,15 @@ import { colors, radii, space, typography } from '../theme/tokens';
 type Props = {
   onPress: () => void;
   loading?: boolean;
+  resume?: boolean;
 };
 
-export function GoogleSignInButton({ onPress, loading }: Props) {
+export function GoogleSignInButton({ onPress, loading, resume }: Props) {
+  const label = resume ? 'Resume onboarding' : 'Continue with Google';
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Continue with Google"
+      accessibilityLabel={label}
       accessibilityState={{ disabled: loading }}
       disabled={loading}
       onPress={onPress}
@@ -25,9 +27,9 @@ export function GoogleSignInButton({ onPress, loading }: Props) {
         <ActivityIndicator color={colors.onPrimary} />
       ) : (
         <>
-          <FontAwesome name="google" size={18} color={colors.onPrimary} />
+          {!resume && <FontAwesome name="google" size={18} color={colors.onPrimary} />}
           <Text style={[typography.labelLg, styles.label]}>
-            Continue with Google
+            {label}
           </Text>
         </>
       )}

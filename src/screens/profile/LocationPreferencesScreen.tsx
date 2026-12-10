@@ -1,6 +1,7 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useMemo, useState } from 'react';
 import {
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,6 +19,8 @@ import {
 } from '../../context/ProfileSettingsContext';
 import type { RootStackParamList } from '../../navigation/types';
 import { colors, radii, space, typography } from '../../theme/tokens';
+import type { UserLocation } from '../../types';
+import { getCurrentCoords, requestLocationWhenInUse } from '../../utils/location';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LocationPreferences'>;
 
@@ -26,6 +29,25 @@ export function LocationPreferencesScreen({ navigation }: Props) {
   const { city, updateProfileFields } = useProfileSettings();
   const [selectedCity, setSelectedCity] = useState(city);
   const [query, setQuery] = useState('');
+  const [location, setLocation] = useState<UserLocation>();
+  const [locating, setLocating] = useState(false);
+
+  const detectLocation = async () => {
+    setLocating(true);
+    try {
+      const permission = await requestLocationWhenInUse();
+      if (permission.status !== 'granted') {
+        Alert.alert('Location unavailable', 'Allow location access or choose a city below.');
+        return;
+      }
+      const coords = await getCurrentCoords();
+      setLocation({ ...coords, updatedAt: new Date().toISOString() });
+    } catch {
+      Alert.alert('Could not read your location', 'Try again or choose a city below.');
+    } finally {
+      setLocating(false);
+    }
+  };
 
   const filteredCities = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -33,9 +55,18 @@ export function LocationPreferencesScreen({ navigation }: Props) {
     return POPULAR_CITIES.filter(item => item.toLowerCase().includes(q));
   }, [query]);
 
-  const handleSave = () => {
-    updateProfileFields({ city: selectedCity });
-    navigation.goBack();
+  const [saving, setSaving] = useState(false);
+  const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await updateProfileFields({ city: selectedCity, location });
+      navigation.goBack();
+    } catch (error) {
+      Alert.alert('Could not save your location', error instanceof Error ? error.message : 'Try again shortly.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -70,14 +101,15 @@ export function LocationPreferencesScreen({ navigation }: Props) {
               Selected city
             </Text>
             <Text style={[typography.titleMd, styles.selectedValue]}>
-              {selectedCity}
+              {selectedCity || 'No city selected'}
             </Text>
           </View>
         </View>
 
         <Pressable
           accessibilityRole="button"
-          onPress={() => setSelectedCity('Bengaluru, Karnataka')}
+          disabled={locating || saving}
+          onPress={detectLocation}
           style={({ pressed }) => [
             styles.gpsBtn,
             pressed && styles.gpsBtnPressed,
@@ -88,7 +120,7 @@ export function LocationPreferencesScreen({ navigation }: Props) {
             color={colors.onSurface}
           />
           <Text style={[typography.labelMd, styles.gpsText]}>
-            Use Current Location
+            {locating ? 'Finding location…' : location ? 'Current location detected' : 'Use Current Location'}
           </Text>
         </Pressable>
 
@@ -152,6 +184,8 @@ export function LocationPreferencesScreen({ navigation }: Props) {
         <SoftButton
           label="Save Location"
           variant="primary"
+          loading={saving}
+          disabled={locating}
           onPress={handleSave}
         />
       </View>

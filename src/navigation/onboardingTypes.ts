@@ -9,3 +9,9 @@ export type OnboardingStackParamList = {
   Languages: undefined;
   Complete: undefined;
 };
+
+export const onboardingSteps = [
+  'Location', 'Gender', 'DateOfBirth', 'Name', 'ProfilePicture', 'Languages', 'Complete',
+] as const satisfies readonly (keyof OnboardingStackParamList)[];
+
+export type OnboardingStep = typeof onboardingSteps[number];

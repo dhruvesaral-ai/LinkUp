@@ -1,12 +1,13 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import {
   OnboardingFooter,
   OnboardingStepHeader,
 } from '../../components/OnboardingChrome';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
+import { useOnboardingStep } from '../../hooks/useOnboardingStep';
 import { useOnboarding } from '../../context/OnboardingContext';
 import type { OnboardingStackParamList } from '../../navigation/onboardingTypes';
 import { colors, radii, space, typography } from '../../theme/tokens';
@@ -16,15 +17,15 @@ type Props = NativeStackScreenProps<OnboardingStackParamList, 'ProfilePicture'>;
 
 export function OnboardingProfilePictureScreen({ navigation }: Props) {
   const { draft, patchDraft } = useOnboarding();
+  const { advance, saving } = useOnboardingStep(navigation);
 
-  const onTakePhoto = async () => {
-    const uri = await takeProfilePhoto();
-    if (uri) patchDraft({ avatarUri: uri });
-  };
-
-  const onPickGallery = async () => {
-    const uri = await pickProfilePhoto();
-    if (uri) patchDraft({ avatarUri: uri });
+  const choosePhoto = async (pick: () => Promise<string | undefined>) => {
+    try {
+      const uri = await pick();
+      if (uri) patchDraft({ avatarUri: uri });
+    } catch (error) {
+      Alert.alert('Could not add your photo', error instanceof Error ? error.message : 'Try again shortly.');
+    }
   };
 
   return (
@@ -54,7 +55,7 @@ export function OnboardingProfilePictureScreen({ navigation }: Props) {
               draft.avatarUri ? 'Change profile photo' : 'Add profile photo'
             }
             onPress={() => {
-              void onPickGallery();
+              void choosePhoto(pickProfilePhoto);
             }}
             style={[
               styles.avatarCircle,
@@ -106,7 +107,7 @@ export function OnboardingProfilePictureScreen({ navigation }: Props) {
             accessibilityRole="button"
             accessibilityLabel="Take a photo"
             onPress={() => {
-              void onTakePhoto();
+              void choosePhoto(takeProfilePhoto);
             }}
             style={({ pressed }) => [
               styles.pickerCard,
@@ -126,7 +127,7 @@ export function OnboardingProfilePictureScreen({ navigation }: Props) {
             accessibilityRole="button"
             accessibilityLabel="Upload from gallery"
             onPress={() => {
-              void onPickGallery();
+              void choosePhoto(pickProfilePhoto);
             }}
             style={({ pressed }) => [
               styles.pickerCard,
@@ -144,7 +145,7 @@ export function OnboardingProfilePictureScreen({ navigation }: Props) {
         </View>
       </ScrollView>
 
-      <OnboardingFooter onPress={() => navigation.navigate('Languages')} />
+      <OnboardingFooter loading={saving} onPress={() => void advance('Languages', { avatarUri: draft.avatarUri })} />
     </ScreenSafeArea>
   );
 }

@@ -51,6 +51,7 @@ export function EditProfileScreen({ navigation }: Props) {
   } = useProfileSettings();
   const { showToast } = useToast();
 
+  const [saving, setSaving] = useState(false);
   const [name, setName] = useState(savedName);
   const [gender, setGender] = useState<Gender>(savedGender);
   const [bio, setBio] = useState(savedBio);
@@ -70,18 +71,22 @@ export function EditProfileScreen({ navigation }: Props) {
     navigation.goBack();
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (saving) return;
     if (!name.trim()) {
       Alert.alert('Name required', 'Please enter your full name.');
       return;
     }
-    updateProfileFields({
-      displayName: name.trim(),
-      gender,
-      shortBio: bio.trim(),
-    });
-    showToast({ variant: 'profile_updated' });
-    navigation.goBack();
+    setSaving(true);
+    try {
+      await updateProfileFields({ displayName: name.trim(), gender, shortBio: bio.trim() });
+      showToast({ variant: 'profile_updated' });
+      navigation.goBack();
+    } catch (error) {
+      Alert.alert('Could not save your profile', error instanceof Error ? error.message : 'Try again shortly.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handlePhotoPick = async (source: 'camera' | 'gallery') => {
@@ -285,6 +290,7 @@ export function EditProfileScreen({ navigation }: Props) {
             <SoftButton
               label="Save Changes"
               variant="primary"
+              loading={saving}
               onPress={handleSave}
             />
           </View>
@@ -302,7 +308,9 @@ export function EditProfileScreen({ navigation }: Props) {
         }}
         onRemovePhoto={() => {
           setPhotoSheetOpen(false);
-          updateProfileFields({ avatarUri: null });
+          updateProfileFields({ avatarUri: null }).catch(error => {
+            Alert.alert('Could not remove your photo', error instanceof Error ? error.message : 'Try again shortly.');
+          });
         }}
         onCancel={() => setPhotoSheetOpen(false)}
       />

@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useMemo, useState } from 'react';
 import { Gender, OnboardingDraft } from '../types';
+import { fromGender } from '../hooks/useProfile';
+import type { Account } from '../services/account.service';
 
 const emptyDraft: OnboardingDraft = {
   signedInWithGoogle: false,
@@ -14,7 +16,7 @@ const emptyDraft: OnboardingDraft = {
 
 type Ctx = {
   draft: OnboardingDraft;
-  setSignedIn: () => void;
+  restoreDraft: (account: Account) => void;
   setGender: (gender: Gender) => void;
   patchDraft: (patch: Partial<OnboardingDraft>) => void;
   resetDraft: () => void;
@@ -28,8 +30,16 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
   const value = useMemo<Ctx>(
     () => ({
       draft,
-      setSignedIn: () =>
-        setDraft(current => ({ ...current, signedInWithGoogle: true })),
+      restoreDraft: account => setDraft({
+        ...emptyDraft,
+        signedInWithGoogle: true,
+        location: account.location ?? undefined,
+        gender: account.gender ? fromGender[account.gender] : emptyDraft.gender,
+        displayName: account.displayName ?? '',
+        dateOfBirth: account.dateOfBirth?.slice(0, 10) ?? emptyDraft.dateOfBirth,
+        avatarUri: account.avatarUrl ?? undefined,
+        languages: account.languages?.length ? account.languages : emptyDraft.languages,
+      }),
       setGender: gender => setDraft(current => ({ ...current, gender })),
       patchDraft: patch => setDraft(current => ({ ...current, ...patch })),
       resetDraft: () => setDraft(emptyDraft),

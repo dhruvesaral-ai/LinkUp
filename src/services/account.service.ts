@@ -1,3 +1,5 @@
+import type { OnboardingStep } from '../navigation/onboardingTypes';
+import type { UserLocation } from '../types';
 import { authService } from './auth.service';
 
 export type BankDetailsSummary = {
@@ -33,6 +35,12 @@ export type Account = {
   gender: Gender | null;
   avatarUrl: string | null;
   vibe: string | null;
+  email: string | null;
+  city: string | null;
+  shortBio: string | null;
+  languages: string[];
+  location: UserLocation | null;
+  onboardingStep: OnboardingStep;
   onboardingCompletedAt: string | null;
   createdAt: string;
   creatorProfile: CreatorProfile | null;
@@ -43,8 +51,8 @@ export type Person = Pick<Account, 'id' | 'displayName' | 'avatarUrl' | 'vibe'> 
 };
 
 type ProfilePatch = Partial<
-  Pick<Account, 'displayName' | 'dateOfBirth' | 'gender' | 'avatarUrl' | 'vibe'>
-> & { completeOnboarding?: boolean };
+  Pick<Account, 'displayName' | 'dateOfBirth' | 'gender' | 'avatarUrl' | 'vibe' | 'city' | 'shortBio' | 'languages' | 'location'>
+> & { completeOnboarding?: boolean; onboardingStep?: OnboardingStep };
 
 export class AccountService {
   async restoreAccount() {
@@ -58,6 +66,12 @@ export class AccountService {
 
   updateMe(body: ProfilePatch) {
     return authService.http.patch<{ user: Account }>('/api/me', body);
+  }
+
+  async uploadAvatar(uri: string) {
+    const form = new FormData();
+    form.append('file', { uri, name: 'avatar', type: 'application/octet-stream' });
+    return (await authService.http.post<{ avatarUrl: string }>('/api/me/avatar', form)).avatarUrl;
   }
 
   updateCreator(body: UpdateCreatorPayload) {

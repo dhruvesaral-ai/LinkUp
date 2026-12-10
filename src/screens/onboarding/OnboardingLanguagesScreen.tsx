@@ -7,6 +7,7 @@ import {
   OnboardingStepHeader,
 } from '../../components/OnboardingChrome';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
+import { useOnboardingStep } from '../../hooks/useOnboardingStep';
 import { useOnboarding } from '../../context/OnboardingContext';
 import type { OnboardingStackParamList } from '../../navigation/onboardingTypes';
 import { colors, radii, space, typography } from '../../theme/tokens';
@@ -28,6 +29,7 @@ const LANGUAGES = [
 
 export function OnboardingLanguagesScreen({ navigation }: Props) {
   const { draft, patchDraft } = useOnboarding();
+  const { advance, saving } = useOnboardingStep(navigation);
 
   const toggleLanguage = (language: string) => {
     const exists = draft.languages.includes(language);
@@ -92,8 +94,9 @@ export function OnboardingLanguagesScreen({ navigation }: Props) {
       </ScrollView>
 
       <OnboardingFooter
+        loading={saving}
         disabled={draft.languages.length === 0}
-        onPress={() => navigation.navigate('Complete')}
+        onPress={() => void advance('Complete', { languages: draft.languages })}
       />
     </ScreenSafeArea>
   );
