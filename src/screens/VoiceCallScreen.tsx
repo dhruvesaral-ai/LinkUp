@@ -1,17 +1,11 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { BlockConfirmationSheet } from '../components/chat/BlockConfirmationSheet';
 import { ReportCreatorSheet } from '../components/safety/ReportCreatorSheet';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
+import { SkeletonBox } from '../components/system/SkeletonBox';
 import { VerifiedBadge } from '../components/VerifiedBadge';
 import { VideoSafetyOptionsSheet } from '../components/video/VideoSafetyOptionsSheet';
 import {
@@ -65,7 +59,8 @@ export function VoiceCallScreen({ navigation, route }: Props) {
 
   const rate = creator.rates.voiceCoinsPerMin;
   const remainingMinutes = Math.max(0, Math.floor(balance / Math.max(1, rate)));
-  const lowBalance = phase === 'active' && !reconnecting && remainingMinutes <= 1;
+  const lowBalance =
+    phase === 'active' && !reconnecting && remainingMinutes <= 1;
 
   useEffect(() => {
     if (phase !== 'active' || reconnecting) return;
@@ -93,15 +88,7 @@ export function VoiceCallScreen({ navigation, route }: Props) {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [
-    coinsSpent,
-    creator,
-    navigation,
-    phase,
-    rate,
-    reconnecting,
-    spendCoins,
-  ]);
+  }, [coinsSpent, creator, navigation, phase, rate, reconnecting, spendCoins]);
 
   const handleSimulateConnect = () => {
     if (creator.status === 'on_call') {
@@ -140,7 +127,8 @@ export function VoiceCallScreen({ navigation, route }: Props) {
     return (
       <ScreenSafeArea
         edges={['top', 'bottom', 'left', 'right']}
-        style={styles.outgoingScreen}>
+        style={styles.outgoingScreen}
+      >
         <View style={styles.outgoingTopRow}>
           <View style={styles.ratePill}>
             <MaterialIcons
@@ -156,7 +144,8 @@ export function VoiceCallScreen({ navigation, route }: Props) {
           <Pressable
             accessibilityRole="button"
             onPress={handleSimulateConnect}
-            style={styles.simPill}>
+            style={styles.simPill}
+          >
             <Text style={[typography.labelSm, styles.simPillText]}>
               Simulate connect
             </Text>
@@ -197,7 +186,8 @@ export function VoiceCallScreen({ navigation, route }: Props) {
             style={({ pressed }) => [
               styles.endCallCircle,
               pressed && styles.pressedFade,
-            ]}>
+            ]}
+          >
             <MaterialIcons name="call-end" size={28} color={colors.onError} />
           </Pressable>
           <Text style={[typography.labelMd, styles.cancelLabel]}>
@@ -211,7 +201,8 @@ export function VoiceCallScreen({ navigation, route }: Props) {
   return (
     <ScreenSafeArea
       edges={['top', 'bottom', 'left', 'right']}
-      style={styles.activeScreen}>
+      style={styles.activeScreen}
+    >
       <View style={styles.activeTopGroup}>
         <View style={styles.activeTopRow}>
           <View style={styles.walletGroup}>
@@ -222,7 +213,8 @@ export function VoiceCallScreen({ navigation, route }: Props) {
               style={({ pressed }) => [
                 styles.walletPill,
                 pressed && styles.walletPillPressed,
-              ]}>
+              ]}
+            >
               <MaterialIcons
                 name="monetization-on"
                 size={16}
@@ -256,7 +248,8 @@ export function VoiceCallScreen({ navigation, route }: Props) {
               accessibilityRole="button"
               accessibilityLabel="Toggle reconnecting state"
               onPress={() => setReconnecting(prev => !prev)}
-              style={styles.iconCircle}>
+              style={styles.iconCircle}
+            >
               <MaterialIcons
                 name={reconnecting ? 'wifi' : 'wifi-off'}
                 size={18}
@@ -267,12 +260,9 @@ export function VoiceCallScreen({ navigation, route }: Props) {
               accessibilityRole="button"
               accessibilityLabel="Report or safety options"
               onPress={() => setSafetyOpen(true)}
-              style={styles.iconCircle}>
-              <MaterialIcons
-                name="shield"
-                size={20}
-                color={colors.onSurface}
-              />
+              style={styles.iconCircle}
+            >
+              <MaterialIcons name="shield" size={20} color={colors.onSurface} />
             </Pressable>
           </View>
         </View>
@@ -306,7 +296,8 @@ export function VoiceCallScreen({ navigation, route }: Props) {
               accessibilityRole="button"
               accessibilityLabel="Top Up"
               onPress={() => setRechargeOpen(true)}
-              style={styles.topUpBtn}>
+              style={styles.topUpBtn}
+            >
               <Text style={[typography.labelSm, styles.topUpText]}>Top Up</Text>
             </Pressable>
           </View>
@@ -321,10 +312,11 @@ export function VoiceCallScreen({ navigation, route }: Props) {
               style={styles.activeAvatar}
               resizeMode="cover"
             />
-            <ActivityIndicator
-              size="small"
-              color={colors.primaryDark}
-              style={styles.reconnectSpinner}
+            <SkeletonBox
+              width={44}
+              height={8}
+              borderRadius={radii.pill}
+              style={styles.reconnectPlaceholder}
             />
           </View>
         ) : (
@@ -373,7 +365,8 @@ export function VoiceCallScreen({ navigation, route }: Props) {
             style={({ pressed }) => [
               styles.endCallCircle,
               pressed && styles.pressedFade,
-            ]}>
+            ]}
+          >
             <MaterialIcons name="call-end" size={26} color={colors.onError} />
           </Pressable>
           <Text style={[typography.labelMd, styles.cancelLabel]}>End call</Text>
@@ -384,12 +377,15 @@ export function VoiceCallScreen({ navigation, route }: Props) {
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ selected: muted }}
-              accessibilityLabel={muted ? 'Unmute microphone' : 'Mute microphone'}
+              accessibilityLabel={
+                muted ? 'Unmute microphone' : 'Mute microphone'
+              }
               onPress={() => setMuted(prev => !prev)}
               style={[
                 styles.controlCircle,
                 muted ? styles.controlActive : styles.controlIdle,
-              ]}>
+              ]}
+            >
               <MaterialIcons
                 name={muted ? 'mic-off' : 'mic'}
                 size={26}
@@ -414,7 +410,8 @@ export function VoiceCallScreen({ navigation, route }: Props) {
                 audioRoute === 'speaker'
                   ? styles.controlActive
                   : styles.controlIdle,
-              ]}>
+              ]}
+            >
               <MaterialIcons
                 name="volume-up"
                 size={26}
@@ -440,7 +437,8 @@ export function VoiceCallScreen({ navigation, route }: Props) {
                 audioRoute === 'bluetooth'
                   ? styles.controlActive
                   : styles.controlIdle,
-              ]}>
+              ]}
+            >
               <MaterialIcons
                 name="bluetooth-audio"
                 size={26}
@@ -462,7 +460,8 @@ export function VoiceCallScreen({ navigation, route }: Props) {
               style={({ pressed }) => [
                 styles.endCallCircle,
                 pressed && styles.pressedFade,
-              ]}>
+              ]}
+            >
               <MaterialIcons name="call-end" size={26} color={colors.onError} />
             </Pressable>
             <Text style={[typography.labelSm, styles.endLabel]}>End</Text>
@@ -799,12 +798,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  reconnectSpinner: {
+  reconnectPlaceholder: {
     position: 'absolute',
     bottom: 6,
-    backgroundColor: colors.surfaceCard,
-    borderRadius: radii.pill,
-    padding: 4,
   },
   timerRow: {
     flexDirection: 'row',

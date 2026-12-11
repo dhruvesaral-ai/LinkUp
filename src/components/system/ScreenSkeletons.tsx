@@ -16,60 +16,88 @@ export type SkeletonVariant =
   | 'support_tickets';
 
 /** Matches exact dimensions of loaded Discover homepage cards and sections. */
-export function DiscoverSkeleton() {
+export function DiscoverSkeleton({
+  contentOnly = false,
+}: {
+  contentOnly?: boolean;
+}) {
   return (
     <View style={styles.discoverContainer}>
-      <View style={styles.discoverHeader}>
-        <SkeletonBox width={96} height={28} />
-        <View style={styles.rowGapSm}>
-          <SkeletonBox width={80} height={40} borderRadius={radii.pill} />
-          <SkeletonBox width={40} height={40} borderRadius={radii.pill} />
-        </View>
-      </View>
-
-      <View style={styles.heroGap}>
-        <SkeletonBox width={196} height={32} />
-        <SkeletonBox width={220} height={18} />
-      </View>
-
-      <View style={styles.chipRow}>
-        <SkeletonBox width={80} height={40} borderRadius={radii.pill} />
-        <SkeletonBox width={96} height={40} borderRadius={radii.pill} />
-        <SkeletonBox width={68} height={40} borderRadius={radii.pill} />
-        <SkeletonBox width={84} height={40} borderRadius={radii.pill} />
-      </View>
-
-      <View style={styles.sectionHeader}>
-        <View style={styles.rowGapSm}>
-          <SkeletonBox width={128} height={22} />
-          <SkeletonBox width={64} height={20} borderRadius={radii.pill} />
-        </View>
-        <SkeletonBox width={48} height={18} />
-      </View>
-
-      <View style={styles.cardGrid}>
-        {[0, 1].map(idx => (
-          <View key={idx} style={styles.creatorCard}>
-            <SkeletonBox height={192} borderRadius={0} />
-            <View style={styles.creatorCardBody}>
-              <SkeletonBox width={96} height={18} />
-              <SkeletonBox width={76} height={14} />
-              <View style={styles.creatorCardFooter}>
-                <SkeletonBox width={64} height={14} />
-                <SkeletonBox width={36} height={36} borderRadius={radii.pill} />
-              </View>
+      {!contentOnly && (
+        <>
+          <View style={styles.discoverHeader}>
+            <SkeletonBox width={96} height={28} />
+            <View style={styles.rowGapSm}>
+              <SkeletonBox width={80} height={40} borderRadius={radii.pill} />
+              <SkeletonBox width={40} height={40} borderRadius={radii.pill} />
             </View>
           </View>
-        ))}
+
+          <View style={styles.heroGap}>
+            <SkeletonBox width={196} height={32} />
+            <SkeletonBox width={220} height={18} />
+          </View>
+
+          <View style={styles.chipRow}>
+            <SkeletonBox width={80} height={40} borderRadius={radii.pill} />
+            <SkeletonBox width={96} height={40} borderRadius={radii.pill} />
+            <SkeletonBox width={68} height={40} borderRadius={radii.pill} />
+            <SkeletonBox width={84} height={40} borderRadius={radii.pill} />
+          </View>
+        </>
+      )}
+
+      <View
+        accessibilityRole="progressbar"
+        accessible
+        accessibilityLabel="Loading creators"
+        accessibilityState={{ busy: true }}
+        style={styles.discoverContainer}
+      >
+        <View style={styles.sectionHeader}>
+          <View style={styles.rowGapSm}>
+            <SkeletonBox width={128} height={22} />
+            <SkeletonBox width={64} height={20} borderRadius={radii.pill} />
+          </View>
+          <SkeletonBox width={48} height={18} />
+        </View>
+
+        <View style={styles.cardGrid}>
+          {[0, 1].map(idx => (
+            <View key={idx} style={styles.creatorCard}>
+              <View style={styles.creatorPhoto}>
+                <SkeletonBox height="100%" borderRadius={0} />
+              </View>
+              <View style={styles.creatorCardBody}>
+                <SkeletonBox width={96} height={18} />
+                <SkeletonBox width={76} height={14} />
+                <View style={styles.creatorCardFooter}>
+                  <SkeletonBox width={64} height={14} />
+                  <SkeletonBox
+                    width={36}
+                    height={36}
+                    borderRadius={radii.pill}
+                  />
+                </View>
+              </View>
+            </View>
+          ))}
+        </View>
       </View>
     </View>
   );
 }
 
 /** Matching skeleton layouts for the remaining 9 secondary & tab screens. */
-export function ScreenSkeleton({ variant }: { variant: SkeletonVariant }) {
+export function ScreenSkeleton({
+  variant,
+  contentOnly = false,
+}: {
+  variant: SkeletonVariant;
+  contentOnly?: boolean;
+}) {
   if (variant === 'discover') {
-    return <DiscoverSkeleton />;
+    return <DiscoverSkeleton contentOnly={contentOnly} />;
   }
 
   if (variant === 'creator_profile') {
@@ -94,9 +122,21 @@ export function ScreenSkeleton({ variant }: { variant: SkeletonVariant }) {
           <SkeletonBox width="80%" height={14} />
         </View>
         <View style={styles.threeCol}>
-          <SkeletonBox height={48} borderRadius={radii.pill} style={styles.flex1} />
-          <SkeletonBox height={48} borderRadius={radii.pill} style={styles.flex1} />
-          <SkeletonBox height={48} borderRadius={radii.pill} style={styles.flex1} />
+          <SkeletonBox
+            height={48}
+            borderRadius={radii.pill}
+            style={styles.flex1}
+          />
+          <SkeletonBox
+            height={48}
+            borderRadius={radii.pill}
+            style={styles.flex1}
+          />
+          <SkeletonBox
+            height={48}
+            borderRadius={radii.pill}
+            style={styles.flex1}
+          />
         </View>
       </View>
     );
@@ -129,16 +169,24 @@ export function ScreenSkeleton({ variant }: { variant: SkeletonVariant }) {
   if (variant === 'private_chat') {
     return (
       <View style={styles.colGapMd}>
-        <View style={styles.chatHeader}>
-          <SkeletonBox width={40} height={40} borderRadius={radii.pill} />
-          <View style={[styles.flex1, styles.colGapXs]}>
-            <SkeletonBox width={116} height={16} />
-            <SkeletonBox width={64} height={12} />
+        {!contentOnly && (
+          <View style={styles.chatHeader}>
+            <SkeletonBox width={40} height={40} borderRadius={radii.pill} />
+            <View style={[styles.flex1, styles.colGapXs]}>
+              <SkeletonBox width={116} height={16} />
+              <SkeletonBox width={64} height={12} />
+            </View>
+            <SkeletonBox width={36} height={36} borderRadius={radii.pill} />
+            <SkeletonBox width={36} height={36} borderRadius={radii.pill} />
           </View>
-          <SkeletonBox width={36} height={36} borderRadius={radii.pill} />
-          <SkeletonBox width={36} height={36} borderRadius={radii.pill} />
-        </View>
-        <View style={styles.colGapSm}>
+        )}
+        <View
+          accessible={contentOnly}
+          accessibilityRole={contentOnly ? 'progressbar' : undefined}
+          accessibilityLabel={contentOnly ? 'Loading messages' : undefined}
+          accessibilityState={contentOnly ? { busy: true } : undefined}
+          style={styles.colGapSm}
+        >
           <SkeletonBox width="72%" height={56} borderRadius={radii.xl} />
           <SkeletonBox
             width="62%"
@@ -154,7 +202,7 @@ export function ScreenSkeleton({ variant }: { variant: SkeletonVariant }) {
             style={styles.alignEnd}
           />
         </View>
-        <SkeletonBox height={48} borderRadius={radii.pill} />
+        {!contentOnly && <SkeletonBox height={48} borderRadius={radii.pill} />}
       </View>
     );
   }
@@ -315,6 +363,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     overflow: 'hidden',
   },
+  creatorPhoto: { aspectRatio: 4 / 5 },
   creatorCardBody: {
     padding: 12,
     gap: 8,

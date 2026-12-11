@@ -1,19 +1,12 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { BlockConfirmationSheet } from '../components/chat/BlockConfirmationSheet';
 import { ReportCreatorSheet } from '../components/safety/ReportCreatorSheet';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
+import { SkeletonBox } from '../components/system/SkeletonBox';
 import { VerifiedBadge } from '../components/VerifiedBadge';
 import { VideoSafetyOptionsSheet } from '../components/video/VideoSafetyOptionsSheet';
 import {
@@ -58,7 +51,8 @@ export function VideoCallScreen({ navigation, route }: Props) {
     initialAudioRoute = 'speaker',
   } = route.params;
 
-  const creator = routeCreator ?? findMockCreator(creatorId ?? peerId, peerName);
+  const creator =
+    routeCreator ?? findMockCreator(creatorId ?? peerId, peerName);
   const { balance, spendCoins } = useWallet();
   const { blockCreatorAccount } = useProfileSettings();
   const { minimizeCall, clearMinimizedCall } = useMinimizedCall();
@@ -125,15 +119,7 @@ export function VideoCallScreen({ navigation, route }: Props) {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [
-    coinsSpent,
-    creator,
-    navigation,
-    phase,
-    rate,
-    reconnecting,
-    spendCoins,
-  ]);
+  }, [coinsSpent, creator, navigation, phase, rate, reconnecting, spendCoins]);
 
   const anySheetOpen =
     audioSheetOpen ||
@@ -208,7 +194,8 @@ export function VideoCallScreen({ navigation, route }: Props) {
       style={[
         styles.localPreviewCard,
         borderedOnCream && styles.localPreviewOnCream,
-      ]}>
+      ]}
+    >
       {cameraOff ? (
         <View style={styles.localOffBox}>
           <MaterialIcons
@@ -221,10 +208,7 @@ export function VideoCallScreen({ navigation, route }: Props) {
       ) : (
         <Image
           source={{ uri: LOCAL_CAMERA_PREVIEW_URI }}
-          style={[
-            styles.localPreviewImg,
-            !frontCamera && styles.mirroredImg,
-          ]}
+          style={[styles.localPreviewImg, !frontCamera && styles.mirroredImg]}
           resizeMode="cover"
         />
       )}
@@ -235,7 +219,8 @@ export function VideoCallScreen({ navigation, route }: Props) {
     return (
       <ScreenSafeArea
         edges={['top', 'bottom', 'left', 'right']}
-        style={styles.outgoingScreen}>
+        style={styles.outgoingScreen}
+      >
         <View style={styles.outgoingTopRow}>
           <View style={styles.outgoingPills}>
             <View style={styles.ratePill}>
@@ -252,7 +237,8 @@ export function VideoCallScreen({ navigation, route }: Props) {
             <Pressable
               accessibilityRole="button"
               onPress={handleSimulateConnect}
-              style={styles.simPill}>
+              style={styles.simPill}
+            >
               <Text style={[typography.labelSm, styles.simPillText]}>
                 Simulate connect
               </Text>
@@ -291,7 +277,8 @@ export function VideoCallScreen({ navigation, route }: Props) {
             style={({ pressed }) => [
               styles.endLargeBtn,
               pressed && styles.endBtnPressed,
-            ]}>
+            ]}
+          >
             <MaterialIcons name="call-end" size={28} color={colors.onError} />
           </Pressable>
           <Text style={[typography.labelMd, styles.cancelLabel]}>Cancel</Text>
@@ -313,7 +300,8 @@ export function VideoCallScreen({ navigation, route }: Props) {
           style={[
             styles.reconnectHeader,
             { paddingTop: Math.max(insets.top, space.md) },
-          ]}>
+          ]}
+        >
           <View style={styles.poorConnPill}>
             <MaterialIcons
               name="signal-cellular-connected-no-internet-0-bar"
@@ -333,9 +321,12 @@ export function VideoCallScreen({ navigation, route }: Props) {
         </View>
 
         <View style={styles.reconnectCenter}>
-          <View style={styles.spinnerCard}>
-            <ActivityIndicator size="large" color={colors.primaryDark} />
-          </View>
+          <SkeletonBox
+            width={64}
+            height={64}
+            borderRadius={radii.pill}
+            style={styles.reconnectPlaceholder}
+          />
           <Text style={[typography.titleLg, styles.reconnectTitle]}>
             Reconnecting video...
           </Text>
@@ -346,7 +337,8 @@ export function VideoCallScreen({ navigation, route }: Props) {
           <Pressable
             accessibilityRole="button"
             onPress={() => setReconnecting(false)}
-            style={styles.resumeConnPill}>
+            style={styles.resumeConnPill}
+          >
             <Text style={[typography.labelSm, styles.resumeConnText]}>
               Resume connection
             </Text>
@@ -357,7 +349,8 @@ export function VideoCallScreen({ navigation, route }: Props) {
           style={[
             styles.reconnectFooter,
             { paddingBottom: Math.max(insets.bottom, space.xl) },
-          ]}>
+          ]}
+        >
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="End video call"
@@ -365,7 +358,8 @@ export function VideoCallScreen({ navigation, route }: Props) {
             style={({ pressed }) => [
               styles.endLargeBtn,
               pressed && styles.endBtnPressed,
-            ]}>
+            ]}
+          >
             <MaterialIcons name="call-end" size={28} color={colors.onError} />
           </Pressable>
           <Text style={[typography.labelMd, styles.endCallWhiteLabel]}>
@@ -385,9 +379,8 @@ export function VideoCallScreen({ navigation, route }: Props) {
 
   return (
     <View
-      style={
-        creatorCameraOff ? styles.creamActiveScreen : styles.darkScreen
-      }>
+      style={creatorCameraOff ? styles.creamActiveScreen : styles.darkScreen}
+    >
       {!creatorCameraOff ? (
         <Image
           source={{ uri: creator.photos[0] }}
@@ -409,7 +402,8 @@ export function VideoCallScreen({ navigation, route }: Props) {
         style={[
           styles.activeHeader,
           { paddingTop: Math.max(insets.top, space.md) },
-        ]}>
+        ]}
+      >
         {controlsHidden ? (
           <View style={styles.hiddenTopRow}>
             <View style={styles.darkPill}>
@@ -426,14 +420,14 @@ export function VideoCallScreen({ navigation, route }: Props) {
                 accessibilityRole="button"
                 accessibilityLabel="Connection and camera status"
                 onPress={() => setCreatorCameraOff(prev => !prev)}
-                style={
-                  creatorCameraOff ? styles.creamTopPill : styles.darkPill
-                }>
+                style={creatorCameraOff ? styles.creamTopPill : styles.darkPill}
+              >
                 <Pressable
                   hitSlop={8}
                   accessibilityRole="button"
                   accessibilityLabel="Simulate poor connection"
-                  onPress={() => setReconnecting(true)}>
+                  onPress={() => setReconnecting(true)}
+                >
                   <View style={styles.connDot} />
                 </Pressable>
                 <Text
@@ -442,19 +436,19 @@ export function VideoCallScreen({ navigation, route }: Props) {
                     creatorCameraOff
                       ? styles.creamTopText
                       : styles.darkPillText,
-                  ]}>
+                  ]}
+                >
                   {creator.firstName}
                 </Text>
-                {creator.isVerified ? (
-                  <VerifiedBadge size={15} />
-                ) : null}
+                {creator.isVerified ? <VerifiedBadge size={15} /> : null}
                 <Text
                   style={[
                     typography.labelSm,
                     creatorCameraOff
                       ? styles.creamTopText
                       : styles.darkPillText,
-                  ]}>
+                  ]}
+                >
                   · {formatCallDuration(elapsedSeconds)}
                 </Text>
               </Pressable>
@@ -463,7 +457,8 @@ export function VideoCallScreen({ navigation, route }: Props) {
                 accessibilityRole="button"
                 accessibilityLabel="Recharge coins"
                 onPress={() => setRechargeOpen(true)}
-                style={styles.balancePill}>
+                style={styles.balancePill}
+              >
                 <MaterialIcons
                   name="monetization-on"
                   size={15}
@@ -487,8 +482,11 @@ export function VideoCallScreen({ navigation, route }: Props) {
                   accessibilityLabel="Minimize video call"
                   onPress={handleMinimize}
                   style={
-                    creatorCameraOff ? styles.creamCircleBtn : styles.darkCircleBtn
-                  }>
+                    creatorCameraOff
+                      ? styles.creamCircleBtn
+                      : styles.darkCircleBtn
+                  }
+                >
                   <MaterialIcons
                     name="picture-in-picture-alt"
                     size={20}
@@ -502,8 +500,11 @@ export function VideoCallScreen({ navigation, route }: Props) {
                   accessibilityLabel="Safety and report options"
                   onPress={() => setSafetyOpen(true)}
                   style={
-                    creatorCameraOff ? styles.creamCircleBtn : styles.darkCircleBtn
-                  }>
+                    creatorCameraOff
+                      ? styles.creamCircleBtn
+                      : styles.darkCircleBtn
+                  }
+                >
                   <MaterialIcons
                     name="shield"
                     size={20}
@@ -533,14 +534,16 @@ export function VideoCallScreen({ navigation, route }: Props) {
               style={[
                 styles.camTab,
                 creatorCameraOff && !cameraOff && styles.camTabActive,
-              ]}>
+              ]}
+            >
               <Text
                 style={[
                   typography.labelSm,
                   creatorCameraOff && !cameraOff
                     ? styles.camTabTextActive
                     : styles.camTabTextIdle,
-                ]}>
+                ]}
+              >
                 Creator off
               </Text>
             </Pressable>
@@ -553,14 +556,16 @@ export function VideoCallScreen({ navigation, route }: Props) {
               style={[
                 styles.camTab,
                 !creatorCameraOff && cameraOff && styles.camTabActive,
-              ]}>
+              ]}
+            >
               <Text
                 style={[
                   typography.labelSm,
                   !creatorCameraOff && cameraOff
                     ? styles.camTabTextActive
                     : styles.camTabTextIdle,
-                ]}>
+                ]}
+              >
                 User off
               </Text>
             </Pressable>
@@ -573,14 +578,16 @@ export function VideoCallScreen({ navigation, route }: Props) {
               style={[
                 styles.camTab,
                 creatorCameraOff && cameraOff && styles.camTabActive,
-              ]}>
+              ]}
+            >
               <Text
                 style={[
                   typography.labelSm,
                   creatorCameraOff && cameraOff
                     ? styles.camTabTextActive
                     : styles.camTabTextIdle,
-                ]}>
+                ]}
+              >
                 Both off
               </Text>
             </Pressable>
@@ -619,7 +626,8 @@ export function VideoCallScreen({ navigation, route }: Props) {
           style={[
             styles.activeFooter,
             { paddingBottom: Math.max(insets.bottom, space.xl) },
-          ]}>
+          ]}
+        >
           {lowBalance ? (
             <View style={styles.lowBalanceBanner}>
               <View style={styles.lowBalanceCopy}>
@@ -639,7 +647,8 @@ export function VideoCallScreen({ navigation, route }: Props) {
                 style={({ pressed }) => [
                   styles.topUpBtn,
                   pressed && styles.topUpBtnPressed,
-                ]}>
+                ]}
+              >
                 <Text style={[typography.labelSm, styles.topUpText]}>
                   Top Up
                 </Text>
@@ -652,16 +661,20 @@ export function VideoCallScreen({ navigation, route }: Props) {
               creatorCameraOff
                 ? styles.controlsCapsuleCream
                 : styles.controlsCapsule
-            }>
+            }
+          >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={micMuted ? 'Unmute microphone' : 'Mute microphone'}
+              accessibilityLabel={
+                micMuted ? 'Unmute microphone' : 'Mute microphone'
+              }
               onPress={() => setMicMuted(prev => !prev)}
               style={[
                 styles.callControlBtn,
                 creatorCameraOff && styles.callControlBtnCream,
                 micMuted && styles.callControlBtnActive,
-              ]}>
+              ]}
+            >
               <MaterialIcons
                 name={micMuted ? 'mic-off' : 'mic'}
                 size={22}
@@ -685,7 +698,8 @@ export function VideoCallScreen({ navigation, route }: Props) {
                 styles.callControlBtn,
                 creatorCameraOff && styles.callControlBtnCream,
                 cameraOff && styles.callControlBtnActive,
-              ]}>
+              ]}
+            >
               <MaterialIcons
                 name={cameraOff ? 'videocam-off' : 'videocam'}
                 size={22}
@@ -706,12 +720,15 @@ export function VideoCallScreen({ navigation, route }: Props) {
               style={[
                 styles.callControlBtn,
                 creatorCameraOff && styles.callControlBtnCream,
-              ]}>
+              ]}
+            >
               <MaterialIcons
                 name="flip-camera-ios"
                 size={22}
                 color={
-                  creatorCameraOff ? colors.onSurfaceSecondary : colors.onSurface
+                  creatorCameraOff
+                    ? colors.onSurfaceSecondary
+                    : colors.onSurface
                 }
               />
             </Pressable>
@@ -723,12 +740,15 @@ export function VideoCallScreen({ navigation, route }: Props) {
               style={[
                 styles.callControlBtn,
                 creatorCameraOff && styles.callControlBtnCream,
-              ]}>
+              ]}
+            >
               <MaterialIcons
                 name={audioRouteIcon(audioRoute)}
                 size={22}
                 color={
-                  creatorCameraOff ? colors.onSurfaceSecondary : colors.onSurface
+                  creatorCameraOff
+                    ? colors.onSurfaceSecondary
+                    : colors.onSurface
                 }
               />
             </Pressable>
@@ -740,7 +760,8 @@ export function VideoCallScreen({ navigation, route }: Props) {
               style={({ pressed }) => [
                 styles.endCallSmallBtn,
                 pressed && styles.endBtnPressed,
-              ]}>
+              ]}
+            >
               <MaterialIcons name="call-end" size={22} color={colors.onError} />
             </Pressable>
           </View>
@@ -1260,13 +1281,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xl,
     gap: space.sm,
   },
-  spinnerCard: {
-    width: 64,
-    height: 64,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceCard,
-    alignItems: 'center',
-    justifyContent: 'center',
+  reconnectPlaceholder: {
     marginBottom: space.xs,
   },
   reconnectTitle: {

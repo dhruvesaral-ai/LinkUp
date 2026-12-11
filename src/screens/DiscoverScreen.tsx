@@ -2,7 +2,6 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -16,6 +15,7 @@ import { FilterChip } from '../components/FilterChip';
 import { IconCircleButton } from '../components/IconCircleButton';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { SoftButton } from '../components/SoftButton';
+import { DiscoverSkeleton } from '../components/system/ScreenSkeletons';
 import { VibeloLogo } from '../components/VibeloLogo';
 import { useCallsNotifications } from '../context/CallsNotificationsContext';
 import { useProfileContext } from '../context/ProfileContext';
@@ -251,12 +251,7 @@ export function DiscoverScreen() {
         </View>
 
         <View style={styles.section}>
-          {loading && (
-            <ActivityIndicator
-              accessibilityLabel="Loading creators"
-              color={colors.primaryDark}
-            />
-          )}
+          {loading && creators.length === 0 && <DiscoverSkeleton contentOnly />}
           {failed && (
             <View style={styles.section}>
               <Text style={styles.supporting}>Couldn’t load creators.</Text>

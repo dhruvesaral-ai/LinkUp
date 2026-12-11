@@ -1,17 +1,11 @@
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useCallback, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { IconCircleButton } from '../components/IconCircleButton';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { SoftButton } from '../components/SoftButton';
+import { ScreenSkeleton } from '../components/system/ScreenSkeletons';
 import type { RootStackParamList } from '../navigation/types';
 import {
   chatService,
@@ -116,9 +110,6 @@ export function CreatorChatScreen({ route, navigation }: Props) {
         />
         <Text style={typography.headlineMd}>{displayName}</Text>
       </View>
-      {!conversation && !error && (
-        <ActivityIndicator accessibilityLabel="Loading chat" />
-      )}
       {error && (
         <View style={styles.row}>
           <Text style={styles.grow}>{error}</Text>
@@ -131,21 +122,27 @@ export function CreatorChatScreen({ route, navigation }: Props) {
           />
         </View>
       )}
-      <FlatList
-        data={messages}
-        inverted
-        keyExtractor={message => message.id}
-        renderItem={({ item }) => (
-          <View
-            style={[
-              styles.message,
-              item.senderId !== creatorId && styles.outgoing,
-            ]}
-          >
-            <Text style={typography.bodyMd}>{item.text}</Text>
-          </View>
-        )}
-      />
+      {!conversation && !error ? (
+        <View style={styles.grow}>
+          <ScreenSkeleton variant="private_chat" contentOnly />
+        </View>
+      ) : (
+        <FlatList
+          data={messages}
+          inverted
+          keyExtractor={message => message.id}
+          renderItem={({ item }) => (
+            <View
+              style={[
+                styles.message,
+                item.senderId !== creatorId && styles.outgoing,
+              ]}
+            >
+              <Text style={typography.bodyMd}>{item.text}</Text>
+            </View>
+          )}
+        />
+      )}
       {conversation && !conversation.canSend && (
         <Text style={typography.bodySm}>
           Sending is unavailable for this conversation.
@@ -164,6 +161,7 @@ export function CreatorChatScreen({ route, navigation }: Props) {
         />
         <SoftButton
           label="Send"
+          loading={sending}
           disabled={sending || !conversation?.canSend || !draft.trim()}
           onPress={() => void send()}
         />

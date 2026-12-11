@@ -6,11 +6,12 @@ import {
   StyleSheet,
   type ViewStyle,
 } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { colors, radii } from '../../theme/tokens';
 
 type Props = {
   width?: DimensionValue;
-  height: number;
+  height: DimensionValue;
   borderRadius?: number;
   style?: ViewStyle;
 };
@@ -23,8 +24,10 @@ export function SkeletonBox({
   style,
 }: Props) {
   const pulse = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (reducedMotion) return;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, {
@@ -32,18 +35,20 @@ export function SkeletonBox({
           duration: 800,
           easing: Easing.inOut(Easing.ease),
           useNativeDriver: false,
+          isInteraction: false,
         }),
         Animated.timing(pulse, {
           toValue: 0,
           duration: 800,
           easing: Easing.inOut(Easing.ease),
           useNativeDriver: false,
+          isInteraction: false,
         }),
       ]),
     );
     loop.start();
     return () => loop.stop();
-  }, [pulse]);
+  }, [pulse, reducedMotion]);
 
   const backgroundColor = pulse.interpolate({
     inputRange: [0, 1],
