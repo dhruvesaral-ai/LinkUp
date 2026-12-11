@@ -15,6 +15,7 @@ import Feather from 'react-native-vector-icons/Feather';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { IconCircleButton } from '../components/IconCircleButton';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
+import { SkeletonBox } from '../components/system/SkeletonBox';
 import { SoftButton } from '../components/SoftButton';
 import { StatusPill } from '../components/StatusPill';
 import { VerifiedBadge } from '../components/VerifiedBadge';
@@ -274,21 +275,7 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
       >
         <View style={styles.gallerySection}>
           <View style={styles.mainPhotoCard}>
-            {mainPhoto ? (
-              <Image
-                source={{ uri: mainPhoto }}
-                style={styles.mainPhoto}
-                resizeMode="cover"
-              />
-            ) : (
-              <View style={[styles.mainPhoto, styles.photoPlaceholder]}>
-                <Feather
-                  name="user"
-                  size={48}
-                  color={colors.onSurfaceVariant}
-                />
-              </View>
-            )}
+            <GalleryPhoto key={mainPhoto ?? 'empty'} uri={mainPhoto} />
             <StatusPill
               status={creator.status}
               size="md"
@@ -322,11 +309,7 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
                     onPress={() => setSelectedPhotoIndex(index)}
                     style={[styles.thumb, active && styles.thumbActive]}
                   >
-                    <Image
-                      source={{ uri }}
-                      style={styles.thumbImg}
-                      resizeMode="cover"
-                    />
+                    <GalleryPhoto key={uri} uri={uri} thumbnail />
                   </Pressable>
                 );
               })}
@@ -481,12 +464,23 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
             </View>
           ) : ratesFailed ? (
             <SoftButton label="Retry loading rates" onPress={retryRates} />
+          ) : plan === null ? (
+            <Text>Rates haven’t been published yet.</Text>
           ) : (
-            <Text>
-              {plan === null
-                ? 'Rates haven’t been published yet.'
-                : 'Loading rates…'}
-            </Text>
+            <View
+              style={styles.ratesGrid}
+              accessible
+              accessibilityRole="progressbar"
+              accessibilityLabel="Loading communication rates"
+              accessibilityState={{ busy: true }}
+            >
+              {['chat', 'voice', 'video', 'photo'].map(rate => (
+                <View key={rate} style={styles.rateCard}>
+                  <SkeletonBox width="70%" height={20} />
+                  <SkeletonBox width="55%" height={14} />
+                </View>
+              ))}
+            </View>
           )}
         </View>
       </ScrollView>
@@ -606,6 +600,52 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
         onClose={() => setVerifySheetOpen(false)}
       />
     </ScreenSafeArea>
+  );
+}
+
+function GalleryPhoto({
+  uri,
+  thumbnail = false,
+}: {
+  uri?: string;
+  thumbnail?: boolean;
+}) {
+  const [status, setStatus] = useState<'loading' | 'loaded' | 'failed'>(
+    'loading',
+  );
+  if (!uri || status === 'failed') {
+    return (
+      <View style={[styles.mainPhoto, styles.photoPlaceholder]}>
+        <Feather
+          name="user"
+          size={thumbnail ? 20 : 48}
+          color={colors.onSurfaceVariant}
+        />
+      </View>
+    );
+  }
+  return (
+    <>
+      <Image
+        source={{ uri }}
+        style={styles.mainPhoto}
+        resizeMode="cover"
+        onLoad={() => setStatus('loaded')}
+        onError={() => setStatus('failed')}
+      />
+      {status === 'loading' && (
+        <View
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+          accessible={!thumbnail}
+          accessibilityRole={thumbnail ? undefined : 'progressbar'}
+          accessibilityLabel={thumbnail ? undefined : 'Loading creator photo'}
+          accessibilityState={thumbnail ? undefined : { busy: true }}
+        >
+          <SkeletonBox height="100%" borderRadius={0} />
+        </View>
+      )}
+    </>
   );
 }
 
@@ -740,10 +780,6 @@ const styles = StyleSheet.create({
   thumbActive: {
     borderWidth: 2,
     borderColor: colors.primary,
-  },
-  thumbImg: {
-    width: '100%',
-    height: '100%',
   },
   bioSection: {
     gap: space.sm,
