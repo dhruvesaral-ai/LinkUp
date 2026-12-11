@@ -22,7 +22,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'MyWallet'>;
 
 /** Minimal soft-honey wallet overview with live balance, quick top-up, recent activity, and support links. */
 export function MyWalletScreen({ navigation }: Props) {
-  const { balance, transactions, testWallet } = useWallet();
+  const { balance, transactions } = useWallet();
   const recent = transactions.slice(0, 3);
 
   const openTransaction = (txn: WalletTransaction) => {
@@ -70,11 +70,6 @@ export function MyWalletScreen({ navigation }: Props) {
                 <Text style={[typography.displayLg, styles.balanceNumber]}>
                   {balance.toLocaleString('en-IN')}
                 </Text>
-                {testWallet && testWallet.testBalance > 0 && (
-                  <Text style={[typography.bodySm, styles.balanceLabel]}>
-                    {testWallet.testBalance.toLocaleString('en-IN')} test coins
-                  </Text>
-                )}
                 <Text style={[typography.titleMd, styles.balanceUnit]}>
                   coins
                 </Text>

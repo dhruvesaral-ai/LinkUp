@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { BottomSheetModal } from '../BottomSheetModal';
+import { SkeletonBox } from '../system/SkeletonBox';
 import { formatInrAmount } from '../../data/coinPackages';
 import { useCoinBundles } from '../../hooks/usePricingCatalog';
 import { colors, radii, space, typography } from '../../theme/tokens';
@@ -27,6 +28,7 @@ export function QuickRechargeSheet({
   onClose,
 }: Props) {
   const { data, failed, retry } = useCoinBundles(visible);
+  const loadingPackages = visible && !failed && data === undefined;
   const packages = data?.slice(0, 3) ?? [];
   const [selectedId, setSelectedId] = useState<string>();
   const selectedPkg =
@@ -85,18 +87,39 @@ export function QuickRechargeSheet({
         </View>
       </View>
 
-      <View style={styles.packages} accessibilityRole="radiogroup">
+      <View
+        style={styles.packages}
+        accessibilityRole={loadingPackages ? 'progressbar' : 'radiogroup'}
+        accessibilityLabel={
+          loadingPackages ? 'Loading coin bundles' : undefined
+        }
+        accessibilityState={{ busy: loadingPackages }}
+      >
         {failed ? (
           <Pressable accessibilityRole="button" onPress={retry}>
             <Text style={styles.subtext}>
               Couldn’t load coin bundles. Tap to retry.
             </Text>
           </Pressable>
-        ) : !packages.length ? (
-          <Text style={styles.subtext}>
-            {data ? 'No coin bundles available.' : 'Loading coin bundles…'}
-          </Text>
+        ) : data?.length === 0 ? (
+          <Text style={styles.subtext}>No coin bundles available.</Text>
         ) : null}
+        {loadingPackages &&
+          [0, 1, 2].map(index => (
+            <View key={index} style={[styles.pkgCard, styles.pkgIdle]}>
+              <View style={styles.pkgLeft}>
+                <SkeletonBox width={40} height={40} borderRadius={radii.pill} />
+                <View style={styles.pkgMeta}>
+                  <SkeletonBox width="60%" height={24} />
+                  <SkeletonBox width="80%" height={16} />
+                </View>
+              </View>
+              <View style={styles.pkgRight}>
+                <SkeletonBox width={42} height={24} />
+                <SkeletonBox width={20} height={20} borderRadius={radii.pill} />
+              </View>
+            </View>
+          ))}
         {packages.map(pkg => {
           const active = pkg.id === selectedPkg?.id;
           return (

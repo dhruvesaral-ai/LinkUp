@@ -1,18 +1,17 @@
 import { authService } from './auth.service';
 
-export type TestPurchase = {
+export type CoinPurchase = {
   id: string;
   bundleName: string;
   coinAmount: number;
   createdAt: string;
 };
 
-export type TestWallet = {
+export type Wallet = {
   balance: number;
-  testBalance: number;
-  testCheckoutEnabled: boolean;
-  purchases: Array<TestPurchase & { amountPaise: number; creditedAt: string }>;
-  pending: TestPurchase[];
+  checkoutEnabled: boolean;
+  purchases: Array<CoinPurchase & { amountPaise: number; creditedAt: string }>;
+  pending: CoinPurchase[];
   chatDebits?: { id: string; chargedCoins: number; createdAt: string }[];
 };
 
@@ -34,7 +33,7 @@ export type CheckoutResult = {
 const path = '/api/wallet';
 
 export const walletService = {
-  getWallet: () => authService.http.get<TestWallet>(path),
+  getWallet: () => authService.http.get<Wallet>(path),
   createOrder: (subscriptionId: string) =>
     authService.http.post<CheckoutOrder>(path + '/orders', { subscriptionId }),
   verify: (purchaseId: string, result: CheckoutResult) =>

@@ -6,7 +6,7 @@ import React, {
   useState,
 } from 'react';
 import { formatInrAmount } from '../data/coinPackages';
-import { walletService, type TestWallet } from '../services/wallet.service';
+import { walletService, type Wallet } from '../services/wallet.service';
 import { useProfileContext } from './ProfileContext';
 
 export type TransactionCategory =
@@ -55,7 +55,7 @@ type WalletContextValue = {
   transactions: WalletTransaction[];
   spendCoins: (amount: number, meta?: SpendMeta) => boolean;
   findTransaction: (id: string) => WalletTransaction | undefined;
-  testWallet?: TestWallet;
+  wallet?: Wallet;
   refresh: () => Promise<void>;
 };
 
@@ -66,9 +66,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const userId = account?.id;
   const [loaded, setLoaded] = useState<{
     userId: string;
-    wallet: TestWallet;
+    wallet: Wallet;
   }>();
-  const testWallet = loaded?.userId === userId ? loaded?.wallet : undefined;
+  const wallet = loaded?.userId === userId ? loaded?.wallet : undefined;
   const refresh = useCallback(async () => {
     if (!userId) return;
     const wallet = await walletService.getWallet();
@@ -79,13 +79,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     void refresh().catch(() => {});
   }, [refresh]);
 
-  const transactions = (testWallet?.purchases ?? []).map(
+  const transactions = (wallet?.purchases ?? []).map(
     (purchase): WalletTransaction => {
       const date = new Date(purchase.creditedAt);
       return {
         id: purchase.id,
         category: 'purchases',
-        title: 'Test coin purchase',
+        title: 'Coin purchase',
         dateGroup:
           date.toDateString() === new Date().toDateString()
             ? 'Today'
@@ -93,16 +93,16 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         timeLabel: date.toLocaleString(),
         subtitle: `${purchase.bundleName} · ${formatInrAmount(
           purchase.amountPaise / 100,
-        )} (test)`,
+        )}`,
         coinsDelta: purchase.coinAmount,
         status: 'Credited',
-        serviceLabel: 'Razorpay test checkout',
+        serviceLabel: 'Coin top-up',
         paymentAmountInr: purchase.amountPaise / 100,
-        paymentMethod: 'Razorpay Test Mode',
+        paymentMethod: 'Razorpay',
       };
     },
   );
-  for (const debit of testWallet?.chatDebits ?? []) {
+  for (const debit of wallet?.chatDebits ?? []) {
     const date = new Date(debit.createdAt);
     transactions.push({
       id: debit.id,
@@ -118,10 +118,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     });
   }
   const transactionTimes = new Map([
-    ...(testWallet?.purchases ?? []).map(
+    ...(wallet?.purchases ?? []).map(
       item => [item.id, Date.parse(item.creditedAt)] as const,
     ),
-    ...(testWallet?.chatDebits ?? []).map(
+    ...(wallet?.chatDebits ?? []).map(
       item => [item.id, Date.parse(item.createdAt)] as const,
     ),
   ]);
@@ -134,8 +134,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   return (
     <WalletContext.Provider
       value={{
-        balance: testWallet?.balance ?? 0,
-        testWallet,
+        balance: wallet?.balance ?? 0,
+        wallet,
         transactions,
         refresh,
         spendCoins: amount => amount === 0,
