@@ -35,11 +35,39 @@ export function CallHistoryOptionsSheet({
   if (!call) return null;
 
   const actions = [
-    { icon: 'person-outline', label: 'View creator profile', onPress: onViewProfile },
-    { icon: 'chat-bubble-outline', label: 'Send message', onPress: onSendMessage },
-    { icon: 'call', label: 'Start voice call', onPress: onStartVoiceCall },
-    { icon: 'videocam', label: 'Start video call', onPress: onStartVideoCall },
-    { icon: 'info-outline', label: 'View call details', onPress: onViewCallDetails },
+    ...(call.peerIsCreator
+      ? [
+          {
+            icon: 'person-outline',
+            label: 'View creator profile',
+            onPress: onViewProfile,
+          },
+        ]
+      : []),
+    {
+      icon: 'chat-bubble-outline',
+      label: 'Send message',
+      onPress: onSendMessage,
+    },
+    ...(call.peerIsCreator
+      ? [
+          {
+            icon: 'call',
+            label: 'Start voice call',
+            onPress: onStartVoiceCall,
+          },
+          {
+            icon: 'videocam',
+            label: 'Start video call',
+            onPress: onStartVideoCall,
+          },
+        ]
+      : []),
+    {
+      icon: 'info-outline',
+      label: 'View call details',
+      onPress: onViewCallDetails,
+    },
     {
       icon: 'delete-outline',
       label: 'Remove from call history',
@@ -78,7 +106,8 @@ export function CallHistoryOptionsSheet({
           style={({ pressed }) => [
             styles.closeBtn,
             pressed && styles.closeBtnPressed,
-          ]}>
+          ]}
+        >
           <MaterialIcons name="close" size={18} color={colors.onSurface} />
         </Pressable>
       </View>
@@ -94,7 +123,8 @@ export function CallHistoryOptionsSheet({
               style={({ pressed }) => [
                 styles.optionRow,
                 pressed && styles.optionRowPressed,
-              ]}>
+              ]}
+            >
               <MaterialIcons
                 name={item.icon}
                 size={20}

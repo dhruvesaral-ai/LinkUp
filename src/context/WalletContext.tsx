@@ -117,11 +117,34 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       serviceLabel: debit.hasPhoto ? 'Photo sharing' : 'Chat',
     });
   }
+  for (const debit of wallet?.callDebits ?? []) {
+    const date = new Date(debit.createdAt);
+    const category = debit.media === 'VIDEO' ? 'video' : 'voice';
+    const title = category === 'video' ? 'Video call' : 'Voice call';
+    transactions.push({
+      id: debit.id,
+      category,
+      title,
+      dateGroup:
+        date.toDateString() === new Date().toDateString() ? 'Today' : 'Earlier',
+      timeLabel: date.toLocaleString(),
+      subtitle: `${debit.chargedMinutes} billed ${
+        debit.chargedMinutes === 1 ? 'minute' : 'minutes'
+      }`,
+      coinsDelta: -debit.chargedCoins,
+      status: 'Completed',
+      serviceLabel: title,
+      rateLabel: `${debit.rateCoins} coins/minute`,
+    });
+  }
   const transactionTimes = new Map([
     ...(wallet?.purchases ?? []).map(
       item => [item.id, Date.parse(item.creditedAt)] as const,
     ),
     ...(wallet?.chatDebits ?? []).map(
+      item => [item.id, Date.parse(item.createdAt)] as const,
+    ),
+    ...(wallet?.callDebits ?? []).map(
       item => [item.id, Date.parse(item.createdAt)] as const,
     ),
   ]);

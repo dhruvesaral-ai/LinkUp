@@ -36,7 +36,7 @@ import {
   applyPlatformRates,
   usePublishedPlan,
 } from '../hooks/usePricingCatalog';
-import type { RootStackParamList } from '../navigation/types';
+import type { CallMediaMode, RootStackParamList } from '../navigation/types';
 import { colors, radii, space, typography } from '../theme/tokens';
 import { launchVideoCallFlow } from '../utils/videoCallLaunch';
 import { launchVoiceCallFlow } from '../utils/voiceCallLaunch';
@@ -94,7 +94,9 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
       setInsufficientContext('voice');
       return;
     }
-    launchVoiceCallFlow(navigation, creator).catch(() => {});
+    void launchVoiceCallFlow(navigation, creator).catch(() =>
+      Alert.alert('Couldn’t start the voice call', 'Please try again.'),
+    );
   };
 
   const startVideoCall = () => {
@@ -104,8 +106,24 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
       setInsufficientContext('video');
       return;
     }
-    launchVideoCallFlow(navigation, creator).catch(() => {});
+    void launchVideoCallFlow(navigation, creator).catch(() =>
+      Alert.alert('Couldn’t start the video call', 'Please try again.'),
+    );
   };
+
+  function openCallConfirmation(mode: CallMediaMode) {
+    if (creator.status === 'offline') {
+      setReminderOpen(true);
+    } else if (ratesFailed) {
+      retryRates();
+      Alert.alert('Couldn’t load call rates', 'Please try again in a moment.');
+    } else if (plan === null) {
+      Alert.alert('Calling unavailable', 'Rates haven’t been published yet.');
+    } else if (plan) {
+      if (mode === 'video') setVideoConfirmOpen(true);
+      else setVoiceConfirmOpen(true);
+    }
+  }
 
   useEffect(() => {
     if (!isPlayingVoice) return;
@@ -501,25 +519,17 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
         />
         <SoftButton
           label="Voice"
-          disabled={!plan || Boolean(live)}
+          disabled={!plan && !ratesFailed && plan !== null}
           icon="phone"
           variant="secondary"
-          onPress={() =>
-            creator.status === 'offline'
-              ? setReminderOpen(true)
-              : setVoiceConfirmOpen(true)
-          }
+          onPress={() => openCallConfirmation('voice')}
         />
         <SoftButton
           label="Video"
-          disabled={!plan || Boolean(live)}
+          disabled={!plan && !ratesFailed && plan !== null}
           icon="video"
           variant="secondary"
-          onPress={() =>
-            creator.status === 'offline'
-              ? setReminderOpen(true)
-              : setVideoConfirmOpen(true)
-          }
+          onPress={() => openCallConfirmation('video')}
         />
       </View>
 

@@ -1,6 +1,7 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useState } from 'react';
 import {
+  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -22,15 +23,16 @@ import type { RootStackParamList } from '../../navigation/types';
 import { colors, radii, space, typography } from '../../theme/tokens';
 import { launchVideoCallFlow } from '../../utils/videoCallLaunch';
 import { launchVoiceCallFlow } from '../../utils/voiceCallLaunch';
+import { viewCallCreator } from '../../utils/callHistoryProfile';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CallDetails'>;
 
 /** Detailed receipt and metadata screen for a previous voice or video call. */
 export function CallDetailsScreen({ navigation, route }: Props) {
-  const { callHistory, findCallById, removeCallFromHistory } =
+  const { callRatesAvailable, findCallById, removeCallFromHistory } =
     useCallsNotifications();
   const { balance } = useWallet();
-  const call = findCallById(route.params.callId) ?? callHistory[0];
+  const call = findCallById(route.params.callId);
 
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [confirmMode, setConfirmMode] = useState<'voice' | 'video' | null>(
@@ -44,7 +46,8 @@ export function CallDetailsScreen({ navigation, route }: Props) {
     return (
       <ScreenSafeArea
         edges={['top', 'bottom', 'left', 'right']}
-        style={styles.screen}>
+        style={styles.screen}
+      >
         <View style={styles.header}>
           <IconCircleButton
             icon="arrow-left"
@@ -56,6 +59,9 @@ export function CallDetailsScreen({ navigation, route }: Props) {
           </Text>
           <View style={styles.headerSpacer} />
         </View>
+        <Text style={[typography.bodyMd, styles.metaLabel]}>
+          Call unavailable
+        </Text>
       </ScreenSafeArea>
     );
   }
@@ -73,22 +79,30 @@ export function CallDetailsScreen({ navigation, route }: Props) {
 
   const openChat = () => {
     navigation.navigate('ChatThread', {
-      chatId: `chat-${call.creator.id}`,
       peerId: call.creator.id,
       peerName: call.creator.fullName,
       peerAvatarUri: call.creator.photos[0],
       peerVerified: call.creator.isVerified,
       peerStatus: call.creator.status,
-      creatorId: call.creator.id,
-      peerIsCreator: true,
+      creatorId: call.peerIsCreator ? call.creator.id : undefined,
+      peerIsCreator: call.peerIsCreator,
     });
   };
 
   const openProfile = () => {
-    navigation.navigate('CreatorProfile', {
-      creatorId: call.creator.id,
-      creator: call.creator,
-    });
+    if (call.peerIsCreator) void viewCallCreator(navigation, call.creator.id);
+  };
+
+  const confirmCall = (mode: 'voice' | 'video') => {
+    if (!call.peerIsCreator) return;
+    if (!callRatesAvailable) {
+      Alert.alert(
+        'Call rates unavailable',
+        'Refresh call history and try again.',
+      );
+      return;
+    }
+    setConfirmMode(mode);
   };
 
   const startCall = (mode: 'voice' | 'video') => {
@@ -111,7 +125,8 @@ export function CallDetailsScreen({ navigation, route }: Props) {
   return (
     <ScreenSafeArea
       edges={['top', 'bottom', 'left', 'right']}
-      style={styles.screen}>
+      style={styles.screen}
+    >
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <IconCircleButton
@@ -133,14 +148,25 @@ export function CallDetailsScreen({ navigation, route }: Props) {
 
       <ScrollView
         contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.heroCard}>
           <View style={styles.avatarWrap}>
-            <Image
-              source={{ uri: call.creator.photos[0] }}
-              style={styles.avatar}
-              resizeMode="cover"
-            />
+            {call.creator.photos[0] ? (
+              <Image
+                source={{ uri: call.creator.photos[0] }}
+                style={styles.avatar}
+                resizeMode="cover"
+              />
+            ) : (
+              <View style={[styles.avatar, styles.avatarFallback]}>
+                <MaterialIcons
+                  name="person"
+                  size={32}
+                  color={colors.onSurfaceVariant}
+                />
+              </View>
+            )}
             {isOnline ? <View style={styles.onlineDot} /> : null}
           </View>
 
@@ -155,12 +181,14 @@ export function CallDetailsScreen({ navigation, route }: Props) {
               style={[
                 styles.availabilityPill,
                 isOnline ? styles.availOnline : styles.availMuted,
-              ]}>
+              ]}
+            >
               <Text
                 style={[
                   typography.labelSm,
                   isOnline ? styles.availOnlineText : styles.availMutedText,
-                ]}>
+                ]}
+              >
                 {isOnline
                   ? 'Online now'
                   : call.creator.status === 'on_call'
@@ -171,23 +199,26 @@ export function CallDetailsScreen({ navigation, route }: Props) {
           </View>
 
           <View style={styles.actionsGrid}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Call Again"
-              onPress={() => setConfirmMode(call.media)}
-              style={({ pressed }) => [
-                styles.actionTilePrimary,
-                pressed && styles.actionTilePrimaryPressed,
-              ]}>
-              <MaterialIcons
-                name={isVideo ? 'videocam' : 'call'}
-                size={20}
-                color={colors.onPrimary}
-              />
-              <Text style={[typography.labelSm, styles.actionPrimaryText]}>
-                Call Again
-              </Text>
-            </Pressable>
+            {call.peerIsCreator && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Call Again"
+                onPress={() => confirmCall(call.media)}
+                style={({ pressed }) => [
+                  styles.actionTilePrimary,
+                  pressed && styles.actionTilePrimaryPressed,
+                ]}
+              >
+                <MaterialIcons
+                  name={isVideo ? 'videocam' : 'call'}
+                  size={20}
+                  color={colors.onPrimary}
+                />
+                <Text style={[typography.labelSm, styles.actionPrimaryText]}>
+                  Call Again
+                </Text>
+              </Pressable>
+            )}
 
             <Pressable
               accessibilityRole="button"
@@ -196,7 +227,8 @@ export function CallDetailsScreen({ navigation, route }: Props) {
               style={({ pressed }) => [
                 styles.actionTileNeutral,
                 pressed && styles.actionTileNeutralPressed,
-              ]}>
+              ]}
+            >
               <MaterialIcons
                 name="chat-bubble"
                 size={20}
@@ -207,23 +239,26 @@ export function CallDetailsScreen({ navigation, route }: Props) {
               </Text>
             </Pressable>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="View Profile"
-              onPress={openProfile}
-              style={({ pressed }) => [
-                styles.actionTileNeutral,
-                pressed && styles.actionTileNeutralPressed,
-              ]}>
-              <MaterialIcons
-                name="person"
-                size={20}
-                color={colors.onSurfaceSecondary}
-              />
-              <Text style={[typography.labelSm, styles.actionNeutralText]}>
-                View Profile
-              </Text>
-            </Pressable>
+            {call.peerIsCreator && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="View Profile"
+                onPress={openProfile}
+                style={({ pressed }) => [
+                  styles.actionTileNeutral,
+                  pressed && styles.actionTileNeutralPressed,
+                ]}
+              >
+                <MaterialIcons
+                  name="person"
+                  size={20}
+                  color={colors.onSurfaceSecondary}
+                />
+                <Text style={[typography.labelSm, styles.actionNeutralText]}>
+                  View Profile
+                </Text>
+              </Pressable>
+            )}
           </View>
         </View>
 
@@ -250,14 +285,16 @@ export function CallDetailsScreen({ navigation, route }: Props) {
               style={[
                 styles.statusBadge,
                 isCompleted ? styles.statusSuccess : styles.statusMissed,
-              ]}>
+              ]}
+            >
               <Text
                 style={[
                   typography.labelSm,
                   isCompleted
                     ? styles.statusSuccessText
                     : styles.statusMissedText,
-                ]}>
+                ]}
+              >
                 {call.status}
               </Text>
             </View>
@@ -272,7 +309,12 @@ export function CallDetailsScreen({ navigation, route }: Props) {
             </Text>
           </View>
 
-          <View style={[styles.metaRow, styles.metaBorder]}>
+          <View
+            style={[
+              styles.metaRow,
+              call.coinsSpent !== undefined && styles.metaBorder,
+            ]}
+          >
             <Text style={[typography.bodyMd, styles.metaLabel]}>
               Total duration
             </Text>
@@ -280,61 +322,27 @@ export function CallDetailsScreen({ navigation, route }: Props) {
               {call.durationFull}
             </Text>
           </View>
-
-          <View style={[styles.metaRow, styles.metaBorder]}>
-            <Text style={[typography.bodyMd, styles.metaLabel]}>
-              Calling rate
-            </Text>
-            <Text style={[typography.labelMd, styles.metaValue]}>
-              {call.ratePerMin} coins/minute
-            </Text>
-          </View>
-
-          <View
-            style={[
-              styles.metaRow,
-              call.transactionId ? styles.metaBorder : undefined,
-            ]}>
-            <Text style={[typography.bodyMd, styles.metaLabel]}>
-              Total coins spent
-            </Text>
-            <Text style={[typography.labelMd, styles.metaValue]}>
-              {call.coinsSpent} coins
-            </Text>
-          </View>
-
-          {call.transactionId ? (
+          {call.coinsSpent !== undefined && (
             <View style={styles.metaRow}>
               <Text style={[typography.bodyMd, styles.metaLabel]}>
-                Transaction reference
+                Coins spent
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() =>
-                  navigation.navigate('TransactionDetails', {
-                    transactionId: call.transactionId ?? 'VBL-TXN-90412',
-                  })
-                }>
-                <Text style={[typography.labelMd, styles.txnLink]}>
-                  {call.transactionId}
-                </Text>
-              </Pressable>
+              <Text style={[typography.labelMd, styles.metaValue]}>
+                {call.coinsSpent} coins
+              </Text>
             </View>
-          ) : null}
+          )}
         </View>
 
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Report an Issue"
-          onPress={() =>
-            navigation.navigate('PaymentSupport', {
-              selectedTransactionId: call.transactionId,
-            })
-          }
+          onPress={() => navigation.navigate('PaymentSupport', {})}
           style={({ pressed }) => [
             styles.reportBtn,
             pressed && styles.reportBtnPressed,
-          ]}>
+          ]}
+        >
           <MaterialIcons name="flag" size={20} color={colors.onSurface} />
           <Text style={[typography.labelLg, styles.reportText]}>
             Report an Issue
@@ -355,11 +363,11 @@ export function CallDetailsScreen({ navigation, route }: Props) {
         }}
         onStartVoiceCall={() => {
           setOptionsOpen(false);
-          setConfirmMode('voice');
+          confirmCall('voice');
         }}
         onStartVideoCall={() => {
           setOptionsOpen(false);
-          setConfirmMode('video');
+          confirmCall('video');
         }}
         onViewCallDetails={() => setOptionsOpen(false)}
         onRemoveFromHistory={() => {
@@ -369,9 +377,7 @@ export function CallDetailsScreen({ navigation, route }: Props) {
         }}
         onReportIssue={() => {
           setOptionsOpen(false);
-          navigation.navigate('PaymentSupport', {
-            selectedTransactionId: call.transactionId,
-          });
+          navigation.navigate('PaymentSupport', {});
         }}
         onClose={() => setOptionsOpen(false)}
       />
@@ -587,10 +593,10 @@ const styles = StyleSheet.create({
   statusMissedText: {
     color: colors.onError,
   },
-  txnLink: {
-    color: colors.onSurface,
-    textDecorationLine: 'underline',
-    fontVariant: ['tabular-nums'],
+  avatarFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceSecondary,
   },
   reportBtn: {
     width: '100%',

@@ -3,6 +3,8 @@ package com.vibelo
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
@@ -39,7 +41,21 @@ class MainApplication : Application(), ReactApplication {
         description = "New chat messages and waves"
       }
       val manager = getSystemService(NotificationManager::class.java)
-      manager?.createNotificationChannel(channel)
+      val calls = NotificationChannel(
+        "incoming_voice_calls",
+        "Incoming voice calls",
+        NotificationManager.IMPORTANCE_HIGH,
+      ).apply {
+        description = "Rings when someone calls you on Vibelo"
+        enableVibration(true)
+        setSound(
+          RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+          AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+            .build(),
+        )
+      }
+      manager?.createNotificationChannels(listOf(channel, calls))
     }
   }
 }

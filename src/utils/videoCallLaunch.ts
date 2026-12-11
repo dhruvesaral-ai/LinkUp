@@ -23,7 +23,8 @@ export async function launchVideoCallFlow(
     });
 
   if (allGranted) {
-    navigation.navigate('PreCallCameraPreview', {
+    navigation.navigate('VoiceCall', {
+      mode: 'video',
       creatorId: creator.id,
       peerName,
       creator,

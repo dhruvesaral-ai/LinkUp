@@ -1,7 +1,8 @@
+import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  Image,
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,43 +13,47 @@ import {
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { IconCircleButton } from '../../components/IconCircleButton';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
-import { VerifiedBadge } from '../../components/VerifiedBadge';
+import { SoftButton } from '../../components/SoftButton';
 import { useCallsNotifications } from '../../context/CallsNotificationsContext';
-import { MOCK_CREATORS } from '../../data/mockCreators';
 import type { RootStackParamList } from '../../navigation/types';
 import { colors, radii, space, typography } from '../../theme/tokens';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SearchCallHistory'>;
 
-/** Search across creator profiles and previous call history with recent search chips and empty state. */
+/** Search previous calls by participant, type, direction, or outcome. */
 export function SearchCallHistoryScreen({ navigation }: Props) {
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const { callHistory, recentCallSearches, addCallSearchTerm } =
-    useCallsNotifications();
+  const {
+    callHistory,
+    callHistoryLoading,
+    callHistoryError,
+    refreshCallHistory,
+    recentCallSearches,
+    addCallSearchTerm,
+  } = useCallsNotifications();
+  useFocusEffect(
+    useCallback(() => {
+      void refreshCallHistory();
+    }, [refreshCallHistory]),
+  );
   const [query, setQuery] = useState('');
 
   const term = query.trim().toLowerCase();
 
-  const matchingCreators = useMemo(() => {
-    if (!term) return MOCK_CREATORS.slice(0, 2);
-    return MOCK_CREATORS.filter(item => {
-      const hay = `${item.fullName} ${item.languages.join(' ')} voice video`.toLowerCase();
-      return hay.includes(term);
-    });
-  }, [term]);
-
   const matchingCalls = useMemo(() => {
     if (!term) return callHistory;
     return callHistory.filter(item => {
-      const hay = `${item.creator.fullName} ${item.media} ${item.status}`.toLowerCase();
-      return hay.includes(term);
+      const hay =
+        `${item.creator.fullName} ${item.media} call ${item.direction} ${item.status}`.toLowerCase();
+      return term.split(/\s+/).every(word => hay.includes(word));
     });
   }, [callHistory, term]);
 
   return (
     <ScreenSafeArea
       edges={['top', 'bottom', 'left', 'right']}
-      style={styles.screen}>
+      style={styles.screen}
+    >
       <View style={styles.header}>
         <IconCircleButton
           icon="arrow-left"
@@ -68,7 +73,7 @@ export function SearchCallHistoryScreen({ navigation }: Props) {
             value={query}
             onChangeText={setQuery}
             onSubmitEditing={() => addCallSearchTerm(query)}
-            placeholder="Search calls or creators..."
+            placeholder="Search call history..."
             placeholderTextColor={colors.onSurfaceVariant}
             returnKeyType="search"
             style={styles.searchInput}
@@ -81,7 +86,8 @@ export function SearchCallHistoryScreen({ navigation }: Props) {
                 setQuery('');
                 inputRef.current?.focus();
               }}
-              style={styles.clearBtn}>
+              style={styles.clearBtn}
+            >
               <MaterialIcons
                 name="close"
                 size={15}
@@ -95,107 +101,63 @@ export function SearchCallHistoryScreen({ navigation }: Props) {
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}>
-        <View style={styles.section}>
-          <Text style={[typography.labelMd, styles.sectionTitle]}>
-            Recent searches
-          </Text>
-          <View style={styles.chipsWrap}>
-            {recentCallSearches.map(chip => (
-              <Pressable
-                key={chip}
-                accessibilityRole="button"
-                onPress={() => setQuery(chip)}
-                style={({ pressed }) => [
-                  styles.recentChip,
-                  pressed && styles.recentChipPressed,
-                ]}>
-                <Text style={[typography.labelSm, styles.recentChipText]}>
-                  {chip}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        {matchingCreators.length === 0 && matchingCalls.length === 0 ? (
-          <View style={styles.emptyWrap}>
-            <View style={styles.emptyIconCircle}>
-              <MaterialIcons
-                name="search-off"
-                size={26}
-                color={colors.onSurfaceSecondary}
-              />
+        showsVerticalScrollIndicator={false}
+      >
+        {recentCallSearches.length > 0 && (
+          <View style={styles.section}>
+            <Text style={[typography.labelMd, styles.sectionTitle]}>
+              Recent searches
+            </Text>
+            <View style={styles.chipsWrap}>
+              {recentCallSearches.map(chip => (
+                <Pressable
+                  key={chip}
+                  accessibilityRole="button"
+                  onPress={() => setQuery(chip)}
+                  style={({ pressed }) => [
+                    styles.recentChip,
+                    pressed && styles.recentChipPressed,
+                  ]}
+                >
+                  <Text style={[typography.labelSm, styles.recentChipText]}>
+                    {chip}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
-            <Text style={[typography.titleMd, styles.emptyTitle]}>
-              No matching calls
-            </Text>
-            <Text style={[typography.bodySm, styles.emptyDesc]}>
-              Try searching by another creator name or call type.
-            </Text>
           </View>
+        )}
+
+        {callHistoryError && (
+          <SoftButton
+            label="Retry loading call history"
+            onPress={() => void refreshCallHistory()}
+          />
+        )}
+        {matchingCalls.length === 0 && callHistoryLoading ? (
+          <ActivityIndicator accessibilityLabel="Loading call history" />
+        ) : matchingCalls.length === 0 ? (
+          !callHistoryError && (
+            <View style={styles.emptyWrap}>
+              <View style={styles.emptyIconCircle}>
+                <MaterialIcons
+                  name="search-off"
+                  size={26}
+                  color={colors.onSurfaceSecondary}
+                />
+              </View>
+              <Text style={[typography.titleMd, styles.emptyTitle]}>
+                No matching calls
+              </Text>
+              <Text style={[typography.bodySm, styles.emptyDesc]}>
+                {term
+                  ? 'Try another name, call type, or outcome.'
+                  : 'Your calls will appear here.'}
+              </Text>
+            </View>
+          )
         ) : (
           <>
-            {matchingCreators.length > 0 ? (
-              <View style={styles.section}>
-                <Text style={[typography.labelMd, styles.sectionTitle]}>
-                  Matching creators
-                </Text>
-                <View style={styles.cardsCol}>
-                  {matchingCreators.map(creator => (
-                    <Pressable
-                      key={creator.id}
-                      accessibilityRole="button"
-                      onPress={() => {
-                        addCallSearchTerm(creator.firstName);
-                        navigation.navigate('CreatorProfile', {
-                          creatorId: creator.id,
-                          creator,
-                        });
-                      }}
-                      style={({ pressed }) => [
-                        styles.rowCard,
-                        pressed && styles.rowCardPressed,
-                      ]}>
-                      <View style={styles.rowLeft}>
-                        <View style={styles.avatarWrap}>
-                          <Image
-                            source={{ uri: creator.photos[0] }}
-                            style={styles.profileAvatar}
-                            resizeMode="cover"
-                          />
-                          {creator.status === 'online' ? (
-                            <View style={styles.onlineDot} />
-                          ) : null}
-                        </View>
-                        <View style={styles.rowCopy}>
-                          <View style={styles.nameRow}>
-                            <Text
-                              numberOfLines={1}
-                              style={[typography.labelLg, styles.rowTitle]}>
-                              {creator.fullName}
-                            </Text>
-                            {creator.isVerified ? (
-                              <VerifiedBadge size={16} />
-                            ) : null}
-                          </View>
-                          <Text style={[typography.bodySm, styles.rowSub]}>
-                            {creator.rates.voiceCoinsPerMin} coins/min · Voice ·{' '}
-                            {creator.rates.videoCoinsPerMin} Video
-                          </Text>
-                        </View>
-                      </View>
-                      <MaterialIcons
-                        name="chevron-right"
-                        size={20}
-                        color={colors.onSurfaceVariant}
-                      />
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            ) : null}
-
             {matchingCalls.length > 0 ? (
               <View style={styles.section}>
                 <Text style={[typography.labelMd, styles.sectionTitle]}>
@@ -212,12 +174,17 @@ export function SearchCallHistoryScreen({ navigation }: Props) {
                       style={({ pressed }) => [
                         styles.rowCard,
                         pressed && styles.rowCardPressed,
-                      ]}>
+                      ]}
+                    >
                       <View style={styles.rowLeft}>
                         <View style={styles.callIconCircle}>
                           <MaterialIcons
                             name={
-                              call.media === 'video' ? 'videocam' : 'call-made'
+                              call.media === 'video'
+                                ? 'videocam'
+                                : call.direction === 'incoming'
+                                ? 'call-received'
+                                : 'call-made'
                             }
                             size={20}
                             color={colors.onPrimaryLight}
@@ -226,20 +193,21 @@ export function SearchCallHistoryScreen({ navigation }: Props) {
                         <View style={styles.rowCopy}>
                           <Text
                             numberOfLines={1}
-                            style={[typography.labelMd, styles.rowTitle]}>
+                            style={[typography.labelMd, styles.rowTitle]}
+                          >
                             {call.media === 'video'
                               ? 'Video call'
                               : 'Voice call'}{' '}
-                            with {call.creator.firstName}
+                            with {call.creator.fullName}
                           </Text>
                           <Text style={[typography.bodySm, styles.rowSub]}>
-                            {call.dateLabel} · {call.durationShort}
+                            {call.dateLabel} · {call.status}
+                            {call.durationShort
+                              ? ` · ${call.durationShort}`
+                              : ''}
                           </Text>
                         </View>
                       </View>
-                      <Text style={[typography.labelSm, styles.coinsLabel]}>
-                        {call.coinsSpent} coins
-                      </Text>
                     </Pressable>
                   ))}
                 </View>
@@ -346,27 +314,6 @@ const styles = StyleSheet.create({
     gap: 12,
     minWidth: 0,
   },
-  avatarWrap: {
-    position: 'relative',
-  },
-  profileAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  onlineDot: {
-    position: 'absolute',
-    right: 0,
-    bottom: 0,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: colors.success,
-    borderWidth: 2,
-    borderColor: colors.surfaceCard,
-  },
   callIconCircle: {
     width: 40,
     height: 40,
@@ -380,20 +327,11 @@ const styles = StyleSheet.create({
     gap: 2,
     minWidth: 0,
   },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
   rowTitle: {
     color: colors.onSurface,
     flexShrink: 1,
   },
   rowSub: {
-    color: colors.onSurfaceVariant,
-    fontVariant: ['tabular-nums'],
-  },
-  coinsLabel: {
     color: colors.onSurfaceVariant,
     fontVariant: ['tabular-nums'],
   },

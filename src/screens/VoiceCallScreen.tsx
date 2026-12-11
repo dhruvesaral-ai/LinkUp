@@ -21,8 +21,15 @@ import {
   type AudioRoute,
 } from '../components/voice/AudioOutputSheet';
 import { useProfileSettings } from '../context/ProfileSettingsContext';
-import type { IRtcEngine, IRtcEngineEventHandler } from 'react-native-agora';
+import { useWallet } from '../context/WalletContext';
+import type {
+  IRtcEngine,
+  IRtcEngineEventHandler,
+  RtcTextureView,
+  RtcSurfaceView,
+} from 'react-native-agora';
 import { voiceCallService } from '../services/voice-call.service';
+import { ApiError } from '../services/api-method';
 import { findMockCreator } from '../data/mockCreators';
 import type { RootStackParamList } from '../navigation/types';
 import { colors, radii, space, typography } from '../theme/tokens';
@@ -42,7 +49,9 @@ export function VoiceCallScreen({ navigation, route }: Props) {
     peerAvatar,
     creatorId,
     creator: routeCreator,
+    mode = 'voice',
   } = route.params;
+  const isVideo = mode === 'video';
   const creator = routeCreator ?? findMockCreator(creatorId, peerName);
   const avatar = callId ? peerAvatar : creator.photos[0];
   const verified = !callId && creator.isVerified;
@@ -57,14 +66,24 @@ export function VoiceCallScreen({ navigation, route }: Props) {
       }
     : creator;
   const { blockCreatorAccount } = useProfileSettings();
+  const { refresh: refreshWallet } = useWallet();
 
   const [phase, setPhase] = useState<'outgoing' | 'active'>('outgoing');
   const [callStatus, setCallStatus] = useState(
     callId ? 'Connecting…' : 'Starting call…',
   );
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [remainingSeconds, setRemainingSeconds] = useState<number>();
+  const [isEnding, setIsEnding] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [audioRoute, setAudioRoute] = useState<AudioRoute>('earpiece');
+  const [audioRoute, setAudioRoute] = useState<AudioRoute>(
+    isVideo ? 'speaker' : 'earpiece',
+  );
+  const [cameraOff, setCameraOff] = useState(false);
+  const [remoteVideoUid, setRemoteVideoUid] = useState<number>();
+  const [VideoView, setVideoView] = useState<
+    typeof RtcTextureView | typeof RtcSurfaceView
+  >();
   const [reconnecting, setReconnecting] = useState(false);
   const [audioSheetOpen, setAudioSheetOpen] = useState(false);
   const [safetyOpen, setSafetyOpen] = useState(false);
@@ -75,23 +94,32 @@ export function VoiceCallScreen({ navigation, route }: Props) {
   const [blockOpen, setBlockOpen] = useState(false);
   const engineRef = useRef<IRtcEngine | null>(null);
   const remoteJoinedAt = useRef<number | undefined>(undefined);
+  const accessDeadline = useRef<number | undefined>(undefined);
+  const activeCallId = useRef(callId);
+  const endingRef = useRef(false);
+  const totalCharged = useRef(0);
 
   const showSummary = useCallback(
-    (duration: string) => {
+    (duration: string, coinsSpent: number, balanceExhausted = false) => {
       if (callId) {
-        Alert.alert('Voice call ended', `Duration: ${duration}`);
+        Alert.alert(
+          isVideo ? 'Video call ended' : 'Voice call ended',
+          `Duration: ${duration}`,
+        );
         navigation.goBack();
         return;
       }
       navigation.replace('CallOutcome', {
-        outcome: 'summary',
+        mode,
+        outcome: balanceExhausted ? 'insufficient_balance' : 'summary',
         creatorId: creatorId ?? '',
         peerName,
         creator: routeCreator,
         durationLabel: duration,
+        coinsSpent,
       });
     },
-    [callId, creatorId, navigation, peerName, routeCreator],
+    [callId, creatorId, isVideo, mode, navigation, peerName, routeCreator],
   );
 
   useEffect(() => {
@@ -101,11 +129,32 @@ export function VoiceCallScreen({ navigation, route }: Props) {
     let handlers: IRtcEngineEventHandler | undefined;
     let connectionDeadline: number | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let billable = false;
+    let remotePresent = false;
+    let localConnected = false;
+    let mediaPublishing = false;
+    let authorizedUntil: string | undefined;
+    let walletState = '';
 
     function closeWithError(error: unknown) {
-      if (!current) return;
+      if (!current || endingRef.current) return;
+      if (
+        error instanceof ApiError &&
+        error.code === 'insufficient_balance' &&
+        !callId
+      ) {
+        navigation.replace('CallOutcome', {
+          mode,
+          outcome: 'insufficient_balance',
+          creatorId: creatorId ?? '',
+          peerName,
+          creator: routeCreator,
+          durationLabel: '00:00',
+        });
+        return;
+      }
       Alert.alert(
-        'Voice call unavailable',
+        isVideo ? 'Video call unavailable' : 'Voice call unavailable',
         error instanceof Error ? error.message : 'Please try again.',
       );
       navigation.goBack();
@@ -117,6 +166,10 @@ export function VoiceCallScreen({ navigation, route }: Props) {
         voiceCallService.getToken(idToJoin),
       ]);
       if (!current) return;
+      authorizedUntil = credentials.authorizedUntil;
+      if (billable)
+        accessDeadline.current =
+          Date.now() + credentials.expiresInSeconds * 1000;
       const rtc = agora.createAgoraRtcEngine();
       engine = rtc;
       engineRef.current = rtc;
@@ -126,21 +179,48 @@ export function VoiceCallScreen({ navigation, route }: Props) {
           channelProfile: agora.ChannelProfileType.ChannelProfileCommunication,
         }) !== 0
       )
-        throw new Error('Could not initialize voice audio.');
+        throw new Error('Could not initialize Agora.');
       handlers = {
+        onJoinChannelSuccess: () => {
+          localConnected = true;
+        },
         onUserJoined: () => {
           if (!current) return;
-          remoteJoinedAt.current ??= Date.now();
-          setPhase('active');
+          remotePresent = true;
+          if (!billable) {
+            remoteJoinedAt.current ??= Date.now();
+            setPhase('active');
+          }
           setReconnecting(false);
         },
         onUserOffline: () => {
-          if (current) setReconnecting(true);
+          if (current) {
+            remotePresent = false;
+            setRemoteVideoUid(undefined);
+            setReconnecting(true);
+          }
+        },
+        onRemoteVideoStateChanged: (_connection, uid, state) => {
+          if (!current || !isVideo) return;
+          const {
+            RemoteVideoStateDecoding,
+            RemoteVideoStateStopped,
+            RemoteVideoStateFailed,
+          } = agora.RemoteVideoState;
+          if (state === RemoteVideoStateDecoding) setRemoteVideoUid(uid);
+          if (
+            state === RemoteVideoStateStopped ||
+            state === RemoteVideoStateFailed
+          ) {
+            setRemoteVideoUid(undefined);
+          }
         },
         onConnectionStateChanged: (_connection, state) => {
           if (!current) return;
+          localConnected =
+            state === agora.ConnectionStateType.ConnectionStateConnected;
           if (state === agora.ConnectionStateType.ConnectionStateFailed) {
-            closeWithError(new Error('The audio connection was lost.'));
+            closeWithError(new Error('The call connection was lost.'));
           } else if (
             state === agora.ConnectionStateType.ConnectionStateReconnecting
           ) {
@@ -152,46 +232,78 @@ export function VoiceCallScreen({ navigation, route }: Props) {
           }
         },
         onTokenPrivilegeWillExpire: () => {
+          if (billable) return;
           void voiceCallService
             .getToken(idToJoin)
             .then(({ token }) => {
               if (current && rtc.renewToken(token) !== 0)
-                throw new Error('Could not renew the audio connection.');
+                throw new Error('Could not renew the call connection.');
             })
             .catch(closeWithError);
         },
       };
       rtc.registerEventHandler(handlers);
       rtc.enableAudio();
-      rtc.disableVideo();
-      rtc.setDefaultAudioRouteToSpeakerphone(false);
+      if (isVideo) {
+        if (rtc.enableVideo() !== 0) throw new Error('Could not enable video.');
+        if (rtc.startPreview() !== 0)
+          throw new Error('Could not start the camera.');
+        setVideoView(() =>
+          Platform.OS === 'android'
+            ? agora.RtcTextureView
+            : agora.RtcSurfaceView,
+        );
+      } else {
+        rtc.disableVideo();
+      }
+      rtc.setDefaultAudioRouteToSpeakerphone(isVideo);
       const result = rtc.joinChannel(
         credentials.token,
         credentials.channel,
         credentials.uid,
         {
-          publishMicrophoneTrack: true,
-          autoSubscribeAudio: true,
+          publishMicrophoneTrack: !billable,
+          autoSubscribeAudio: !billable,
+          publishCameraTrack: isVideo && !billable,
+          autoSubscribeVideo: isVideo && !billable,
         },
       );
-      if (result !== 0) throw new Error('Could not join the voice call.');
+      if (result !== 0) throw new Error('Could not join the call.');
     }
 
     async function poll() {
-      if (!id || !current) return;
+      if (!id || !current || endingRef.current) return;
       try {
-        const { call } = await voiceCallService.getCall(id);
-        if (!current) return;
+        const { call } =
+          engine && billable
+            ? await voiceCallService.reportPresence(
+                id,
+                localConnected && remotePresent,
+              )
+            : await voiceCallService.getCall(id);
+        if (!current || endingRef.current) return;
+        billable = Boolean(call.rateCoins);
+        totalCharged.current =
+          (call.rateCoins ?? 0) * (call.chargedMinutes ?? 0);
         if (
           call.status === 'DECLINED' ||
           call.status === 'ENDED' ||
-          Date.parse(call.expiresAt) <= Date.now()
+          Date.parse(call.expiresAt) <=
+            Date.parse(call.serverTime ?? new Date().toISOString())
         ) {
           if (remoteJoinedAt.current !== undefined) {
             showSummary(
               formatDuration(
-                Math.floor((Date.now() - remoteJoinedAt.current) / 1000),
+                call.connectedAt && call.endedAt
+                  ? Math.floor(
+                      (Date.parse(call.endedAt) -
+                        Date.parse(call.connectedAt)) /
+                        1000,
+                    )
+                  : Math.floor((Date.now() - remoteJoinedAt.current) / 1000),
               ),
+              totalCharged.current,
+              call.endReason === 'INSUFFICIENT_BALANCE',
             );
           } else {
             Alert.alert(
@@ -211,10 +323,59 @@ export function VoiceCallScreen({ navigation, route }: Props) {
             return;
           }
         }
+        if (billable && engine && call.connectedAt && call.authorizedUntil) {
+          if (call.authorizedUntil !== authorizedUntil) {
+            const credentials = await voiceCallService.getToken(id);
+            if (!current || endingRef.current) return;
+            if (engine.renewToken(credentials.token) !== 0) {
+              throw new Error('Could not renew the call connection.');
+            }
+            authorizedUntil = credentials.authorizedUntil;
+            accessDeadline.current =
+              Date.now() + credentials.expiresInSeconds * 1000;
+          }
+          if (!mediaPublishing) {
+            if (
+              engine.updateChannelMediaOptions({
+                publishMicrophoneTrack: true,
+                publishCameraTrack: isVideo,
+                autoSubscribeAudio: true,
+                autoSubscribeVideo: isVideo,
+              }) !== 0
+            ) {
+              closeWithError(new Error('Could not start transmitting media.'));
+              return;
+            }
+            mediaPublishing = true;
+            const elapsed = call.serverTime
+              ? Date.parse(call.serverTime) - Date.parse(call.connectedAt)
+              : 0;
+            remoteJoinedAt.current = Date.now() - Math.max(0, elapsed);
+            setPhase('active');
+          }
+          const billingState = `${call.chargedMinutes}:${call.authorizedUntil}`;
+          if (!callId && billingState !== walletState) {
+            walletState = billingState;
+            void refreshWallet().catch(() => {});
+          }
+        }
       } catch {
         // Keep the media connection up through a temporary signaling failure.
       }
-      if (!current) return;
+      if (!current || endingRef.current) return;
+      if (
+        accessDeadline.current &&
+        Date.now() > accessDeadline.current + 3000
+      ) {
+        if (mediaPublishing)
+          showSummary(
+            formatDuration(elapsedSinceConnection()),
+            totalCharged.current,
+          );
+        else
+          closeWithError(new Error('The other participant could not connect.'));
+        return;
+      }
       if (
         connectionDeadline &&
         !remoteJoinedAt.current &&
@@ -231,13 +392,15 @@ export function VoiceCallScreen({ navigation, route }: Props) {
         if (!id) {
           if (!creatorId)
             throw new Error('A creator is required to start this call.');
-          const { call } = await voiceCallService.invite(creatorId);
+          const { call } = await voiceCallService.invite(creatorId, mode);
           id = call.id;
+          activeCallId.current = id;
           if (!current) {
             void voiceCallService.updateCall(id, 'end').catch(() => {});
             return;
           }
           setCallStatus('Calling…');
+          void refreshWallet().catch(() => {});
         }
         void poll();
       } catch (error) {
@@ -255,23 +418,52 @@ export function VoiceCallScreen({ navigation, route }: Props) {
         engine.release();
       }
       engineRef.current = null;
-      if (id) void voiceCallService.updateCall(id, 'end').catch(() => {});
+      if (id) {
+        void voiceCallService
+          .updateCall(id, 'end')
+          .then(() => refreshWallet())
+          .catch(() => {});
+      }
     };
-  }, [callId, creatorId, navigation, showSummary]);
+  }, [
+    callId,
+    creatorId,
+    isVideo,
+    mode,
+    navigation,
+    peerName,
+    refreshWallet,
+    routeCreator,
+    showSummary,
+  ]);
+
+  function elapsedSinceConnection() {
+    return remoteJoinedAt.current === undefined
+      ? 0
+      : Math.floor((Date.now() - remoteJoinedAt.current) / 1000);
+  }
 
   useEffect(() => {
     if (phase !== 'active') return;
-    const timer = setInterval(() => {
-      if (remoteJoinedAt.current !== undefined)
-        setElapsedSeconds(
-          Math.floor((Date.now() - remoteJoinedAt.current) / 1000),
+    const updateClock = () => {
+      setElapsedSeconds(elapsedSinceConnection());
+      if (accessDeadline.current)
+        setRemainingSeconds(
+          Math.max(0, Math.ceil((accessDeadline.current - Date.now()) / 1000)),
         );
-    }, 1_000);
+    };
+    updateClock();
+    const timer = setInterval(updateClock, 1_000);
     return () => clearInterval(timer);
   }, [phase]);
 
   function toggleMute() {
     if (engineRef.current?.muteLocalAudioStream(!muted) === 0) setMuted(!muted);
+  }
+
+  function toggleCamera() {
+    if (engineRef.current?.enableLocalVideo(cameraOff) === 0)
+      setCameraOff(!cameraOff);
   }
 
   function changeAudioRoute(next: AudioRoute) {
@@ -289,8 +481,28 @@ export function VoiceCallScreen({ navigation, route }: Props) {
 
   const handleCancelOutgoing = () => navigation.goBack();
 
-  function handleEndActive() {
-    showSummary(formatDuration(elapsedSeconds));
+  async function handleEndActive() {
+    if (endingRef.current) return;
+    endingRef.current = true;
+    setIsEnding(true);
+    engineRef.current?.leaveChannel();
+    const id = activeCallId.current;
+    let duration = elapsedSinceConnection();
+    try {
+      if (id) {
+        const { call } = await voiceCallService.updateCall(id, 'end');
+        totalCharged.current =
+          (call.rateCoins ?? 0) * (call.chargedMinutes ?? 0);
+        if (call.connectedAt && call.endedAt) {
+          duration = Math.floor(
+            (Date.parse(call.endedAt) - Date.parse(call.connectedAt)) / 1000,
+          );
+        }
+      }
+    } catch {
+      // Cleanup retries the end request, and the server expires the funded window.
+    }
+    showSummary(formatDuration(Math.max(0, duration)), totalCharged.current);
   }
 
   if (phase === 'outgoing') {
@@ -353,6 +565,22 @@ export function VoiceCallScreen({ navigation, route }: Props) {
       <View style={styles.activeTopGroup}>
         <View style={styles.activeTopRow}>
           <View style={styles.topRightActions}>
+            {!callId && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Top up coins"
+                onPress={() =>
+                  navigation.navigate('BuyCoins', { returnOrigin: 'call' })
+                }
+                style={styles.iconCircle}
+              >
+                <MaterialIcons
+                  name="add-circle-outline"
+                  size={20}
+                  color={colors.onSurface}
+                />
+              </Pressable>
+            )}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Report or safety options"
@@ -372,14 +600,45 @@ export function VoiceCallScreen({ navigation, route }: Props) {
               color={colors.onSurfaceVariant}
             />
             <Text style={[typography.bodySm, styles.reconnectText]}>
-              Trying to restore the audio connection.
+              Trying to restore the call connection.
             </Text>
           </View>
         ) : null}
+        {remainingSeconds !== undefined && remainingSeconds <= 10 && (
+          <Text
+            style={[typography.bodySm, styles.reconnectText]}
+            accessibilityLiveRegion="polite"
+          >
+            {remainingSeconds}s of funded call time left
+          </Text>
+        )}
       </View>
 
-      <View style={styles.center}>
-        {reconnecting ? (
+      <View style={[styles.center, isVideo && styles.videoCenter]}>
+        {isVideo && VideoView ? (
+          <View style={styles.videoStage}>
+            {remoteVideoUid !== undefined ? (
+              <VideoView
+                canvas={{ uid: remoteVideoUid }}
+                style={StyleSheet.absoluteFill}
+              />
+            ) : (
+              <MaterialIcons
+                name="videocam-off"
+                size={32}
+                color={colors.onSurfaceVariant}
+              />
+            )}
+            {!cameraOff && (
+              <View style={styles.localVideo}>
+                <VideoView
+                  canvas={{ uid: 0 }}
+                  style={StyleSheet.absoluteFill}
+                />
+              </View>
+            )}
+          </View>
+        ) : reconnecting ? (
           <View style={styles.reconnectRing}>
             <Image
               source={avatar ? { uri: avatar } : undefined}
@@ -433,7 +692,8 @@ export function VoiceCallScreen({ navigation, route }: Props) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="End call"
-            onPress={handleEndActive}
+            disabled={isEnding}
+            onPress={() => void handleEndActive()}
             style={({ pressed }) => [
               styles.endCallCircle,
               pressed && styles.pressedFade,
@@ -467,68 +727,121 @@ export function VoiceCallScreen({ navigation, route }: Props) {
             <Text style={[typography.labelSm, styles.controlLabel]}>Mute</Text>
           </View>
 
-          <View style={styles.controlCol}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ selected: audioRoute === 'speaker' }}
-              accessibilityLabel="Speaker audio output"
-              onPress={() =>
-                changeAudioRoute(
-                  audioRoute === 'speaker' ? 'earpiece' : 'speaker',
-                )
-              }
-              style={[
-                styles.controlCircle,
-                audioRoute === 'speaker'
-                  ? styles.controlActive
-                  : styles.controlIdle,
-              ]}
-            >
-              <MaterialIcons
-                name="volume-up"
-                size={26}
-                color={
-                  audioRoute === 'speaker'
-                    ? colors.onPrimary
-                    : colors.onSurfaceSecondary
-                }
-              />
-            </Pressable>
-            <Text style={[typography.labelSm, styles.controlLabel]}>
-              Speaker
-            </Text>
-          </View>
+          {isVideo ? (
+            <>
+              <View style={styles.controlCol}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    cameraOff ? 'Turn camera on' : 'Turn camera off'
+                  }
+                  onPress={toggleCamera}
+                  style={[
+                    styles.controlCircle,
+                    cameraOff ? styles.controlActive : styles.controlIdle,
+                  ]}
+                >
+                  <MaterialIcons
+                    name={cameraOff ? 'videocam-off' : 'videocam'}
+                    size={24}
+                    color={
+                      cameraOff ? colors.onPrimary : colors.onSurfaceSecondary
+                    }
+                  />
+                </Pressable>
+                <Text style={[typography.labelSm, styles.controlLabel]}>
+                  Camera
+                </Text>
+              </View>
+              <View style={styles.controlCol}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Switch camera"
+                  accessibilityState={{ disabled: cameraOff }}
+                  disabled={cameraOff}
+                  onPress={() => engineRef.current?.switchCamera()}
+                  style={[styles.controlCircle, styles.controlIdle]}
+                >
+                  <MaterialIcons
+                    name="flip-camera-ios"
+                    size={24}
+                    color={colors.onSurfaceSecondary}
+                  />
+                </Pressable>
+                <Text style={[typography.labelSm, styles.controlLabel]}>
+                  Flip
+                </Text>
+              </View>
+            </>
+          ) : (
+            <>
+              <View style={styles.controlCol}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: audioRoute === 'speaker' }}
+                  accessibilityLabel="Speaker audio output"
+                  onPress={() =>
+                    changeAudioRoute(
+                      audioRoute === 'speaker' ? 'earpiece' : 'speaker',
+                    )
+                  }
+                  style={[
+                    styles.controlCircle,
+                    audioRoute === 'speaker'
+                      ? styles.controlActive
+                      : styles.controlIdle,
+                  ]}
+                >
+                  <MaterialIcons
+                    name="volume-up"
+                    size={26}
+                    color={
+                      audioRoute === 'speaker'
+                        ? colors.onPrimary
+                        : colors.onSurfaceSecondary
+                    }
+                  />
+                </Pressable>
+                <Text style={[typography.labelSm, styles.controlLabel]}>
+                  Speaker
+                </Text>
+              </View>
 
-          <View style={styles.controlCol}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Audio output"
-              onPress={() => setAudioSheetOpen(true)}
-              style={[
-                styles.controlCircle,
-                audioRoute === 'bluetooth'
-                  ? styles.controlActive
-                  : styles.controlIdle,
-              ]}
-            >
-              <MaterialIcons
-                name="bluetooth-audio"
-                size={26}
-                color={
-                  audioRoute === 'bluetooth'
-                    ? colors.onPrimary
-                    : colors.onSurfaceSecondary
-                }
-              />
-            </Pressable>
-            <Text style={[typography.labelSm, styles.controlLabel]}>Audio</Text>
-          </View>
+              <View style={styles.controlCol}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Audio output"
+                  onPress={() => setAudioSheetOpen(true)}
+                  style={[
+                    styles.controlCircle,
+                    audioRoute === 'bluetooth'
+                      ? styles.controlActive
+                      : styles.controlIdle,
+                  ]}
+                >
+                  <MaterialIcons
+                    name="bluetooth-audio"
+                    size={26}
+                    color={
+                      audioRoute === 'bluetooth'
+                        ? colors.onPrimary
+                        : colors.onSurfaceSecondary
+                    }
+                  />
+                </Pressable>
+                <Text style={[typography.labelSm, styles.controlLabel]}>
+                  Audio
+                </Text>
+              </View>
+            </>
+          )}
 
           <View style={styles.controlCol}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="End call"
-              onPress={handleEndActive}
+              disabled={isEnding}
+              onPress={() => void handleEndActive()}
               style={({ pressed }) => [
                 styles.endCallCircle,
                 pressed && styles.pressedFade,
@@ -552,7 +865,9 @@ export function VoiceCallScreen({ navigation, route }: Props) {
         visible={safetyOpen}
         creatorName={peerName}
         creatorAvatarUri={avatar}
-        callSubtitle={`Voice call · ${formatDuration(elapsedSeconds)}`}
+        callSubtitle={`${isVideo ? 'Video' : 'Voice'} call · ${formatDuration(
+          elapsedSeconds,
+        )}`}
         onReportBehaviour={() => {
           setSafetyOpen(false);
           setReportDefaultCat('Inappropriate behaviour');
@@ -586,7 +901,9 @@ export function VoiceCallScreen({ navigation, route }: Props) {
             creatorName: peerName,
             creatorAvatarUri: avatar,
             category,
-            relatedSession: `Voice call · ${formatDuration(elapsedSeconds)}`,
+            relatedSession: `${
+              isVideo ? 'Video' : 'Voice'
+            } call · ${formatDuration(elapsedSeconds)}`,
           });
         }}
         onClose={() => setReportSheetOpen(false)}
@@ -608,6 +925,27 @@ export function VoiceCallScreen({ navigation, route }: Props) {
 }
 
 const styles = StyleSheet.create({
+  videoCenter: {
+    flex: 1,
+    marginVertical: space.md,
+  },
+  videoStage: {
+    flex: 1,
+    width: '100%',
+    minHeight: 120,
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  localVideo: {
+    position: 'absolute',
+    right: 12,
+    bottom: 12,
+    width: 88,
+    height: 124,
+    overflow: 'hidden',
+    borderRadius: 12,
+  },
   outgoingScreen: {
     backgroundColor: colors.surface,
     justifyContent: 'space-between',

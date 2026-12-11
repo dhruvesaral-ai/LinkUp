@@ -11,7 +11,11 @@ import {
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
-import { PERMISSIONS, request, RESULTS } from 'react-native-permissions';
+import {
+  PERMISSIONS,
+  requestMultiple,
+  RESULTS,
+} from 'react-native-permissions';
 import { voiceCallService } from '../../services/voice-call.service';
 import type { RootStackParamList } from '../../navigation/types';
 import { colors, radii, space, typography } from '../../theme/tokens';
@@ -19,7 +23,15 @@ import { colors, radii, space, typography } from '../../theme/tokens';
 type Props = NativeStackScreenProps<RootStackParamList, 'IncomingVoiceCall'>;
 
 export function IncomingVoiceCallScreen({ navigation, route }: Props) {
-  const { callId, callerId, peerName, peerAvatar, expiresAt } = route.params;
+  const {
+    callId,
+    callerId,
+    peerName,
+    peerAvatar,
+    expiresAt,
+    mode = 'voice',
+  } = route.params;
+  const isVideo = mode === 'video';
   const [busy, setBusy] = useState(false);
   const actionPending = useRef(false);
 
@@ -64,15 +76,27 @@ export function IncomingVoiceCallScreen({ navigation, route }: Props) {
     setBusy(true);
     try {
       if (action === 'accept') {
-        const result = await request(
+        const nativePermissions =
           Platform.OS === 'ios'
-            ? PERMISSIONS.IOS.MICROPHONE
-            : PERMISSIONS.ANDROID.RECORD_AUDIO,
-        );
-        if (result !== RESULTS.GRANTED) {
+            ? ([PERMISSIONS.IOS.MICROPHONE, PERMISSIONS.IOS.CAMERA] as const)
+            : ([
+                PERMISSIONS.ANDROID.RECORD_AUDIO,
+                PERMISSIONS.ANDROID.CAMERA,
+              ] as const);
+        const permissions = isVideo
+          ? [...nativePermissions]
+          : [nativePermissions[0]];
+        const statuses = await requestMultiple(permissions);
+        if (
+          !permissions.every(
+            permission => statuses[permission] === RESULTS.GRANTED,
+          )
+        ) {
           Alert.alert(
-            'Microphone access needed',
-            'Allow microphone access to answer this call.',
+            isVideo
+              ? 'Camera and microphone access needed'
+              : 'Microphone access needed',
+            'Enable access in Settings to answer this call.',
           );
           return;
         }
@@ -81,6 +105,7 @@ export function IncomingVoiceCallScreen({ navigation, route }: Props) {
       if (action === 'decline') navigation.goBack();
       else
         navigation.replace('VoiceCall', {
+          mode,
           callId,
           peerName,
           peerAvatar,
@@ -104,9 +129,13 @@ export function IncomingVoiceCallScreen({ navigation, route }: Props) {
     >
       <View style={styles.topRow}>
         <View style={styles.statusPill}>
-          <MaterialIcons name="call" size={18} color={colors.onPrimaryLight} />
+          <MaterialIcons
+            name={isVideo ? 'videocam' : 'call'}
+            size={18}
+            color={colors.onPrimaryLight}
+          />
           <Text style={[typography.labelMd, styles.statusText]}>
-            Incoming voice call
+            Incoming {mode} call
           </Text>
         </View>
       </View>
@@ -139,7 +168,7 @@ export function IncomingVoiceCallScreen({ navigation, route }: Props) {
         <View style={styles.controlItem}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Decline voice call"
+            accessibilityLabel={`Decline ${mode} call`}
             disabled={busy}
             onPress={() => void respond('decline')}
             style={({ pressed }) => [
@@ -156,7 +185,7 @@ export function IncomingVoiceCallScreen({ navigation, route }: Props) {
         <View style={styles.controlItem}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Accept voice call"
+            accessibilityLabel={`Accept ${mode} call`}
             disabled={busy}
             onPress={() => void respond('accept')}
             style={({ pressed }) => [
@@ -165,7 +194,11 @@ export function IncomingVoiceCallScreen({ navigation, route }: Props) {
               pressed && styles.btnPressed,
             ]}
           >
-            <MaterialIcons name="call" size={28} color={colors.onSuccess} />
+            <MaterialIcons
+              name={isVideo ? 'videocam' : 'call'}
+              size={28}
+              color={colors.onSuccess}
+            />
           </Pressable>
           <Text style={[typography.labelMd, styles.acceptLabel]}>Accept</Text>
         </View>

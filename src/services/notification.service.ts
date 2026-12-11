@@ -136,19 +136,33 @@ class NotificationService {
 
   subscribeNotificationOpens(
     onOpen: (target: RootStackParamList['ChatThread']) => void,
+    onVoiceInvite: (callId: string) => void,
   ) {
     const messaging = getMessaging();
-    if (!this.initialHandled) {
-      this.initialHandled = true;
-      void getInitialNotification(messaging).then(message => {
-        const target = parseChatTarget(message);
-        if (target) onOpen(target);
-      });
-    }
-
-    return onNotificationOpenedApp(messaging, message => {
+    function handleOpen(message: RemoteMessage | null) {
+      const data = message?.data;
+      if (
+        (data?.type === 'voice_invite' || data?.type === 'video_invite') &&
+        typeof data.callId === 'string'
+      ) {
+        onVoiceInvite(data.callId);
+        return;
+      }
       const target = parseChatTarget(message);
       if (target) onOpen(target);
+    }
+    if (!this.initialHandled) {
+      this.initialHandled = true;
+      void getInitialNotification(messaging).then(handleOpen).catch(() => {});
+    }
+
+    return onNotificationOpenedApp(messaging, handleOpen);
+  }
+
+  subscribeForegroundCallInvites(onInvite: () => void) {
+    return onMessage(getMessaging(), message => {
+      const type = message.data?.type;
+      if (type === 'voice_invite' || type === 'video_invite') onInvite();
     });
   }
 }

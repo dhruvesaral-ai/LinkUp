@@ -1,13 +1,17 @@
 import {
   useNavigation,
+  useFocusEffect,
   type CompositeNavigationProp,
 } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Image,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -33,6 +37,7 @@ import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { colors, radii, space, typography } from '../theme/tokens';
 import { launchVideoCallFlow } from '../utils/videoCallLaunch';
 import { launchVoiceCallFlow } from '../utils/voiceCallLaunch';
+import { viewCallCreator } from '../utils/callHistoryProfile';
 
 type Nav = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Calls'>,
@@ -54,10 +59,21 @@ const BUCKET_ORDER: DateBucket[] = ['Today', 'Yesterday', 'Earlier'];
 export function CallsScreen() {
   const navigation = useNavigation<Nav>();
   const { balance } = useWallet();
-  const { callHistory, removeCallFromHistory } = useCallsNotifications();
+  const {
+    callHistory,
+    callHistoryLoading,
+    callHistoryError,
+    callRatesAvailable,
+    refreshCallHistory,
+    removeCallFromHistory,
+  } = useCallsNotifications();
+  useFocusEffect(
+    useCallback(() => {
+      void refreshCallHistory();
+    }, [refreshCallHistory]),
+  );
 
   const [filter, setFilter] = useState<CallFilter>('all');
-  const [previewEmpty, setPreviewEmpty] = useState(false);
   const [optionsCall, setOptionsCall] = useState<CallHistoryItem | null>(null);
   const [confirmVoiceCall, setConfirmVoiceCall] =
     useState<CallHistoryItem | null>(null);
@@ -69,14 +85,13 @@ export function CallsScreen() {
   } | null>(null);
 
   const visibleCalls = useMemo(() => {
-    if (previewEmpty) return [];
     return callHistory.filter(item => {
       if (filter === 'voice') return item.media === 'voice';
       if (filter === 'video') return item.media === 'video';
       if (filter === 'missed') return item.status === 'Missed';
       return true;
     });
-  }, [callHistory, filter, previewEmpty]);
+  }, [callHistory, filter]);
 
   const grouped = useMemo(
     () =>
@@ -89,14 +104,13 @@ export function CallsScreen() {
 
   const openChatWith = (call: CallHistoryItem) => {
     navigation.navigate('ChatThread', {
-      chatId: `chat-${call.creator.id}`,
       peerId: call.creator.id,
       peerName: call.creator.fullName,
       peerAvatarUri: call.creator.photos[0],
       peerVerified: call.creator.isVerified,
       peerStatus: call.creator.status,
-      creatorId: call.creator.id,
-      peerIsCreator: true,
+      creatorId: call.peerIsCreator ? call.creator.id : undefined,
+      peerIsCreator: call.peerIsCreator,
     });
   };
 
@@ -104,6 +118,14 @@ export function CallsScreen() {
     call: CallHistoryItem,
     forcedMedia?: 'voice' | 'video',
   ) => {
+    if (!call.peerIsCreator) return;
+    if (!callRatesAvailable) {
+      Alert.alert(
+        'Call rates unavailable',
+        'Refresh call history and try again.',
+      );
+      return;
+    }
     const media = forcedMedia ?? call.media;
     if (media === 'video') {
       setConfirmVideoCall(call);
@@ -138,16 +160,6 @@ export function CallsScreen() {
         <Text style={[typography.headlineLg, styles.title]}>Calls</Text>
 
         <View style={styles.headerRight}>
-          {callHistory.length > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setPreviewEmpty(prev => !prev)}
-              style={styles.emptyToggle}>
-              <Text style={[typography.labelSm, styles.emptyToggleText]}>
-                {previewEmpty ? 'Show calls' : 'Empty'}
-              </Text>
-            </Pressable>
-          ) : null}
           <CoinBalancePill
             balance={balance}
             onPress={() => navigation.navigate('MyWallet')}
@@ -155,35 +167,50 @@ export function CallsScreen() {
         </View>
       </View>
 
-      {callHistory.length === 0 || previewEmpty ? (
-        <View style={styles.emptyWrap}>
-          <View style={styles.emptyIllustrationCircle}>
-            <MaterialIcons
-              name="call"
-              size={44}
-              color={colors.primaryDark}
-            />
-          </View>
-          <View style={styles.emptyCopy}>
-            <Text style={[typography.headlineMd, styles.emptyHeadline]}>
-              A hello is all it takes.
-            </Text>
-            <Text style={[typography.bodyMd, styles.emptySupporting]}>
-              Your voice and video conversations will appear here.
-            </Text>
-          </View>
-          <View style={styles.emptyBtnWrap}>
-            <SoftButton
-              label="Discover people"
-              variant="primary"
-              onPress={() => navigation.navigate('Discover')}
-            />
-          </View>
+      {callHistoryError && (
+        <View style={styles.emptyBtnWrap}>
+          <SoftButton
+            label="Retry loading call history"
+            onPress={() => void refreshCallHistory()}
+          />
         </View>
+      )}
+      {callHistory.length === 0 && callHistoryLoading ? (
+        <ActivityIndicator accessibilityLabel="Loading call history" />
+      ) : callHistory.length === 0 ? (
+        !callHistoryError && (
+          <View style={styles.emptyWrap}>
+            <View style={styles.emptyIllustrationCircle}>
+              <MaterialIcons name="call" size={44} color={colors.primaryDark} />
+            </View>
+            <View style={styles.emptyCopy}>
+              <Text style={[typography.headlineMd, styles.emptyHeadline]}>
+                A hello is all it takes.
+              </Text>
+              <Text style={[typography.bodyMd, styles.emptySupporting]}>
+                Your voice and video conversations will appear here.
+              </Text>
+            </View>
+            <View style={styles.emptyBtnWrap}>
+              <SoftButton
+                label="Discover people"
+                variant="primary"
+                onPress={() => navigation.navigate('Discover')}
+              />
+            </View>
+          </View>
+        )
       ) : (
         <ScrollView
+          refreshControl={
+            <RefreshControl
+              refreshing={callHistoryLoading}
+              onRefresh={() => void refreshCallHistory()}
+            />
+          }
           contentContainerStyle={styles.content}
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+        >
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Search calls or creators"
@@ -191,7 +218,8 @@ export function CallsScreen() {
             style={({ pressed }) => [
               styles.searchBar,
               pressed && styles.searchBarPressed,
-            ]}>
+            ]}
+          >
             <MaterialIcons
               name="search"
               size={20}
@@ -205,7 +233,8 @@ export function CallsScreen() {
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterRow}>
+            contentContainerStyle={styles.filterRow}
+          >
             {FILTERS.map(item => (
               <FilterChip
                 key={item.key}
@@ -244,13 +273,26 @@ export function CallsScreen() {
                               callId: item.id,
                             })
                           }
-                          style={styles.callMain}>
+                          style={styles.callMain}
+                        >
                           <View style={styles.avatarWrap}>
-                            <Image
-                              source={{ uri: item.creator.photos[0] }}
-                              style={styles.avatar}
-                              resizeMode="cover"
-                            />
+                            {item.creator.photos[0] ? (
+                              <Image
+                                source={{ uri: item.creator.photos[0] }}
+                                style={styles.avatar}
+                                resizeMode="cover"
+                              />
+                            ) : (
+                              <View
+                                style={[styles.avatar, styles.avatarFallback]}
+                              >
+                                <MaterialIcons
+                                  name="person"
+                                  size={22}
+                                  color={colors.onSurfaceVariant}
+                                />
+                              </View>
+                            )}
                             {item.creator.status === 'online' ? (
                               <View style={styles.onlineDot} />
                             ) : null}
@@ -260,7 +302,8 @@ export function CallsScreen() {
                             <View style={styles.nameRow}>
                               <Text
                                 numberOfLines={1}
-                                style={[typography.labelLg, styles.peerName]}>
+                                style={[typography.labelLg, styles.peerName]}
+                              >
                                 {item.creator.fullName}
                               </Text>
                               {item.creator.isVerified ? (
@@ -284,13 +327,15 @@ export function CallsScreen() {
                                     style={[
                                       typography.labelSm,
                                       styles.missedText,
-                                    ]}>
+                                    ]}
+                                  >
                                     Missed
                                   </Text>
                                 </View>
                                 <Text
                                   numberOfLines={1}
-                                  style={[typography.bodySm, styles.timeText]}>
+                                  style={[typography.bodySm, styles.timeText]}
+                                >
                                   {item.timeLabel}
                                 </Text>
                               </View>
@@ -314,7 +359,8 @@ export function CallsScreen() {
                                 />
                                 <Text
                                   numberOfLines={1}
-                                  style={[typography.bodySm, styles.timeText]}>
+                                  style={[typography.bodySm, styles.timeText]}
+                                >
                                   {item.timeLabel}
                                 </Text>
                               </View>
@@ -330,7 +376,8 @@ export function CallsScreen() {
                             style={({ pressed }) => [
                               styles.moreBtn,
                               pressed && styles.moreBtnPressed,
-                            ]}>
+                            ]}
+                          >
                             <MaterialIcons
                               name="more-vert"
                               size={18}
@@ -338,20 +385,25 @@ export function CallsScreen() {
                             />
                           </Pressable>
 
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={`Redial ${item.creator.firstName}`}
-                            onPress={() => triggerCallConfirmation(item)}
-                            style={({ pressed }) => [
-                              styles.redialBtn,
-                              pressed && styles.redialBtnPressed,
-                            ]}>
-                            <MaterialIcons
-                              name={item.media === 'video' ? 'videocam' : 'call'}
-                              size={20}
-                              color={colors.onPrimary}
-                            />
-                          </Pressable>
+                          {item.peerIsCreator && (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={`Redial ${item.creator.firstName}`}
+                              onPress={() => triggerCallConfirmation(item)}
+                              style={({ pressed }) => [
+                                styles.redialBtn,
+                                pressed && styles.redialBtnPressed,
+                              ]}
+                            >
+                              <MaterialIcons
+                                name={
+                                  item.media === 'video' ? 'videocam' : 'call'
+                                }
+                                size={20}
+                                color={colors.onPrimary}
+                              />
+                            </Pressable>
+                          )}
                         </View>
                       </View>
                     );
@@ -369,12 +421,7 @@ export function CallsScreen() {
         onViewProfile={() => {
           const target = optionsCall;
           setOptionsCall(null);
-          if (target) {
-            navigation.navigate('CreatorProfile', {
-              creatorId: target.creator.id,
-              creator: target.creator,
-            });
-          }
+          if (target) void viewCallCreator(navigation, target.creator.id);
         }}
         onSendMessage={() => {
           const target = optionsCall;
@@ -404,11 +451,8 @@ export function CallsScreen() {
           if (target) removeCallFromHistory(target.id);
         }}
         onReportIssue={() => {
-          const target = optionsCall;
           setOptionsCall(null);
-          navigation.navigate('PaymentSupport', {
-            selectedTransactionId: target?.transactionId,
-          });
+          navigation.navigate('PaymentSupport', {});
         }}
         onClose={() => setOptionsCall(null)}
       />
@@ -469,16 +513,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  emptyToggle: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceCard,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  emptyToggleText: {
-    color: colors.onSurface,
+  avatarFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceSecondary,
   },
   content: {
     paddingHorizontal: space.pageMargin,

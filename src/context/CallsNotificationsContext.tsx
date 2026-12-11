@@ -3,31 +3,111 @@ import React, {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { MOCK_CREATORS, type DiscoverCreator } from '../data/mockCreators';
+import { pricingService, type Plan } from '../services/pricing.service';
+import {
+  voiceCallService,
+  type CallHistoryRecord,
+} from '../services/voice-call.service';
+import { useProfileContext } from './ProfileContext';
 
 export type CallMediaKind = 'voice' | 'video';
 export type CallDirection = 'incoming' | 'outgoing';
-export type CallEntryStatus = 'Completed' | 'Missed';
+export type CallEntryStatus = CallHistoryRecord['status'];
 export type DateBucket = 'Today' | 'Yesterday' | 'Earlier';
 
 export type CallHistoryItem = {
   id: string;
-  creatorId: string;
   creator: DiscoverCreator;
+  peerIsCreator: boolean;
   media: CallMediaKind;
   direction: CallDirection;
   status: CallEntryStatus;
   dateGroup: DateBucket;
   dateLabel: string;
   timeLabel: string;
-  durationShort: string;
+  durationShort: string | null;
   durationFull: string;
-  ratePerMin: number;
-  coinsSpent: number;
-  transactionId?: string;
+  coinsSpent?: number;
 };
+
+function toHistoryItem(
+  call: CallHistoryRecord,
+  plan: Plan | null,
+  now: Date,
+): CallHistoryItem {
+  const { peer } = call;
+  const date = new Date(call.createdAt);
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const dateGroup =
+    date.toDateString() === now.toDateString()
+      ? 'Today'
+      : date.toDateString() === yesterday.toDateString()
+      ? 'Yesterday'
+      : 'Earlier';
+  const dateLabel =
+    dateGroup === 'Earlier'
+      ? date.toLocaleDateString(undefined, {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        })
+      : dateGroup;
+  const time = date.toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  const seconds = call.durationSeconds;
+  const minutes = seconds === null ? null : Math.floor(seconds / 60);
+  const remaining =
+    seconds === null ? null : String(seconds % 60).padStart(2, '0');
+  const durationShort = seconds === null ? null : `${minutes}m ${remaining}s`;
+  const fullName = peer.displayName?.trim() || 'Vibelo user';
+  const media = call.media === 'VIDEO' ? 'video' : 'voice';
+  return {
+    id: call.id,
+    peerIsCreator: peer.isCreator,
+    creator: {
+      id: peer.id,
+      firstName: fullName.split(/\s+/)[0],
+      fullName,
+      age: 0,
+      status: peer.isOnline ? 'online' : 'offline',
+      isVerified: peer.isVerified,
+      photos: peer.avatarUrl ? [peer.avatarUrl] : [],
+      languages: [],
+      interests: [],
+      bio: '',
+      voiceIntroDuration: '',
+      quickAction: 'chat',
+      section: peer.isOnline ? 'available' : 'recommended',
+      rates: {
+        chatCoins: plan?.chatCoinsPerMessage ?? 0,
+        voiceCoinsPerMin: plan?.voiceCoinsPerMinute ?? 0,
+        videoCoinsPerMin: plan?.videoCoinsPerMinute ?? 0,
+        photoCoins: plan?.photoCoinsPerPhoto ?? 0,
+      },
+    },
+    media,
+    direction: call.direction,
+    status: call.status,
+    dateGroup,
+    dateLabel: `${dateLabel} · ${time}`,
+    timeLabel: `${time} · ${
+      call.status === 'Completed' && seconds !== null
+        ? durationShort
+        : call.status
+    }`,
+    durationShort,
+    durationFull:
+      seconds === null ? 'Unavailable' : `${minutes} min ${remaining} sec`,
+    coinsSpent: call.coinsSpent ?? undefined,
+  };
+}
 
 export type AppNotificationKind =
   | 'new_message'
@@ -78,74 +158,7 @@ export type NotificationPreferencesState = {
 };
 
 const ananya = MOCK_CREATORS[0];
-const aarav = MOCK_CREATORS[1];
 const meera = MOCK_CREATORS[2];
-const kabir = MOCK_CREATORS[3];
-
-const INITIAL_CALL_HISTORY: CallHistoryItem[] = [
-  {
-    id: 'call-hist-1',
-    creatorId: ananya.id,
-    creator: ananya,
-    media: 'voice',
-    direction: 'outgoing',
-    status: 'Completed',
-    dateGroup: 'Today',
-    dateLabel: 'Today · 4:25 PM',
-    timeLabel: '4:25 PM · 3m 00s',
-    durationShort: '3m 00s',
-    durationFull: '3 mins 00 secs',
-    ratePerMin: ananya.rates.voiceCoinsPerMin,
-    coinsSpent: 90,
-    transactionId: 'VBL-TXN-90412',
-  },
-  {
-    id: 'call-hist-2',
-    creatorId: aarav.id,
-    creator: aarav,
-    media: 'voice',
-    direction: 'incoming',
-    status: 'Missed',
-    dateGroup: 'Today',
-    dateLabel: 'Today · 1:10 PM',
-    timeLabel: '1:10 PM · Voice',
-    durationShort: '0m 00s',
-    durationFull: '0 mins 00 secs',
-    ratePerMin: aarav.rates.voiceCoinsPerMin,
-    coinsSpent: 0,
-  },
-  {
-    id: 'call-hist-3',
-    creatorId: meera.id,
-    creator: meera,
-    media: 'video',
-    direction: 'incoming',
-    status: 'Completed',
-    dateGroup: 'Yesterday',
-    dateLabel: 'Yesterday · 8:40 PM',
-    timeLabel: '8:40 PM · 5m 12s',
-    durationShort: '5m 12s',
-    durationFull: '5 mins 12 secs',
-    ratePerMin: meera.rates.videoCoinsPerMin,
-    coinsSpent: 400,
-    transactionId: 'VBL-TXN-90399',
-  },
-  {
-    id: 'call-hist-4',
-    creatorId: kabir.id,
-    creator: kabir,
-    media: 'video',
-    direction: 'incoming',
-    status: 'Missed',
-    dateGroup: 'Earlier',
-    dateLabel: 'Tue · 7:15 PM',
-    timeLabel: 'Tue · Video',
-    durationShort: '0m 00s',
-    durationFull: '0 mins 00 secs',
-    ratePerMin: kabir.rates.videoCoinsPerMin,
-    coinsSpent: 0,
-  },
-];
 
 const INITIAL_NOTIFICATIONS: AppNotificationItem[] = [
   {
@@ -160,17 +173,6 @@ const INITIAL_NOTIFICATIONS: AppNotificationItem[] = [
     target: { route: 'ChatThread', creator: ananya },
   },
   {
-    id: 'notif-2',
-    kind: 'missed_voice',
-    title: 'Missed voice call',
-    description: 'Aarav Mehta tried calling you on voice.',
-    timestamp: '1h ago',
-    dateGroup: 'Today',
-    unread: true,
-    avatarUri: aarav.photos[0],
-    target: { route: 'CallDetails', callId: 'call-hist-2' },
-  },
-  {
     id: 'notif-3',
     kind: 'creator_online',
     title: 'Meera Nair is now online',
@@ -181,17 +183,6 @@ const INITIAL_NOTIFICATIONS: AppNotificationItem[] = [
     avatarUri: meera.photos[0],
     isOnline: true,
     target: { route: 'CreatorProfile', creator: meera },
-  },
-  {
-    id: 'notif-5',
-    kind: 'missed_video',
-    title: 'Missed video call',
-    description: 'Kabir Verma sent a video call request.',
-    timestamp: 'Yesterday · 7:15 PM',
-    dateGroup: 'Yesterday',
-    unread: false,
-    avatarUri: kabir.photos[0],
-    target: { route: 'CallDetails', callId: 'call-hist-4' },
   },
   {
     id: 'notif-9',
@@ -222,6 +213,10 @@ const INITIAL_PREFERENCES: NotificationPreferencesState = {
 
 type CallsNotificationsContextValue = {
   callHistory: CallHistoryItem[];
+  callHistoryLoading: boolean;
+  callHistoryError: boolean;
+  callRatesAvailable: boolean;
+  refreshCallHistory: () => Promise<void>;
   recentCallSearches: string[];
   notifications: AppNotificationItem[];
   unreadCount: number;
@@ -246,15 +241,75 @@ export function CallsNotificationsProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const [callHistory, setCallHistory] =
-    useState<CallHistoryItem[]>(INITIAL_CALL_HISTORY);
-  const [recentCallSearches, setRecentCallSearches] = useState<string[]>([
-    'Ananya',
-    'Meera',
-    'Video',
-  ]);
-  const [notifications, setNotifications] =
-    useState<AppNotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const accountId = useProfileContext().account?.id;
+  const requestId = useRef(0);
+  const [history, setHistory] = useState<{
+    accountId: string;
+    calls: CallHistoryItem[];
+    hasRates: boolean;
+    loading: boolean;
+    error: boolean;
+  }>();
+  const [hiddenCallIds, setHiddenCallIds] = useState<string[]>([]);
+  const [searches, setSearches] = useState<{
+    accountId: string;
+    terms: string[];
+  }>();
+  const accountHistory = history?.accountId === accountId ? history : undefined;
+  const callHistory = useMemo(
+    () =>
+      accountHistory?.calls.filter(call => !hiddenCallIds.includes(call.id)) ??
+      [],
+    [accountHistory, hiddenCallIds],
+  );
+  const recentCallSearches =
+    searches?.accountId === accountId ? searches?.terms ?? [] : [];
+  const refreshCallHistory = useCallback(async () => {
+    if (!accountId) return;
+    const id = ++requestId.current;
+    setHistory(prev => ({
+      accountId,
+      calls: prev?.accountId === accountId ? prev.calls : [],
+      hasRates: prev?.accountId === accountId && prev.hasRates,
+      loading: true,
+      error: false,
+    }));
+    const loadPlan = pricingService
+      .getActivePlan()
+      .then(result => result.plan)
+      .catch(() => null);
+    try {
+      const records: CallHistoryRecord[] = [];
+      let cursor: string | null = null;
+      do {
+        const page = await voiceCallService.listHistory(cursor ?? undefined);
+        if (id !== requestId.current) return;
+        records.push(...page.calls);
+        cursor = page.nextCursor;
+      } while (cursor);
+      const plan = await loadPlan;
+      if (id !== requestId.current) return;
+      const now = new Date();
+      setHistory({
+        accountId,
+        calls: records.map(record => toHistoryItem(record, plan, now)),
+        hasRates: Boolean(plan),
+        loading: false,
+        error: false,
+      });
+    } catch {
+      if (id === requestId.current) {
+        setHistory(prev =>
+          prev?.accountId === accountId
+            ? { ...prev, loading: false, error: true }
+            : prev,
+        );
+      }
+    }
+  }, [accountId]);
+  const [notifications, setNotifications] = useState<AppNotificationItem[]>(
+    INITIAL_NOTIFICATIONS,
+  );
   const [preferences, setPreferences] =
     useState<NotificationPreferencesState>(INITIAL_PREFERENCES);
   const [reminderCreatorIds, setReminderCreatorIds] = useState<string[]>([]);
@@ -265,7 +320,7 @@ export function CallsNotificationsProvider({
   );
 
   const removeCallFromHistory = useCallback((callId: string) => {
-    setCallHistory(prev => prev.filter(item => item.id !== callId));
+    setHiddenCallIds(prev => [...prev, callId]);
   }, []);
 
   const findCallById = useCallback(
@@ -273,14 +328,22 @@ export function CallsNotificationsProvider({
     [callHistory],
   );
 
-  const addCallSearchTerm = useCallback((term: string) => {
-    const clean = term.trim();
-    if (!clean) return;
-    setRecentCallSearches(prev => [
-      clean,
-      ...prev.filter(item => item.toLowerCase() !== clean.toLowerCase()),
-    ].slice(0, 6));
-  }, []);
+  const addCallSearchTerm = useCallback(
+    (term: string) => {
+      const clean = term.trim();
+      if (!clean || !accountId) return;
+      setSearches(prev => ({
+        accountId,
+        terms: [
+          clean,
+          ...(prev?.accountId === accountId ? prev.terms : []).filter(
+            item => item.toLowerCase() !== clean.toLowerCase(),
+          ),
+        ].slice(0, 6),
+      }));
+    },
+    [accountId],
+  );
 
   const markNotificationRead = useCallback((id: string) => {
     setNotifications(prev =>
@@ -319,6 +382,10 @@ export function CallsNotificationsProvider({
     <CallsNotificationsContext.Provider
       value={{
         callHistory,
+        callHistoryLoading: accountHistory?.loading ?? Boolean(accountId),
+        callHistoryError: accountHistory?.error ?? false,
+        callRatesAvailable: accountHistory?.hasRates ?? false,
+        refreshCallHistory,
         recentCallSearches,
         notifications,
         unreadCount,
@@ -332,7 +399,8 @@ export function CallsNotificationsProvider({
         togglePreference,
         isReminderEnabled,
         setCreatorReminder,
-      }}>
+      }}
+    >
       {children}
     </CallsNotificationsContext.Provider>
   );

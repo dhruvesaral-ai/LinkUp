@@ -21,6 +21,7 @@ import { useWallet } from '../../context/WalletContext';
 import { findMockCreator } from '../../data/mockCreators';
 import type { RootStackParamList } from '../../navigation/types';
 import { colors, radii, space, typography } from '../../theme/tokens';
+import { launchVideoCallFlow } from '../../utils/videoCallLaunch';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CallOutcome'>;
 
@@ -65,13 +66,9 @@ export function CallOutcomeScreen({ navigation, route }: Props) {
 
   const startOutgoingCall = () => {
     if (isVideo) {
-      navigation.replace('VideoCall', {
-        peerId: creator.id,
-        peerName: creator.fullName,
-        creatorId: creator.id,
-        creator,
-        initialPhase: 'outgoing',
-      });
+      void launchVideoCallFlow(navigation, creator).catch(() =>
+        Alert.alert('Couldn’t start the video call', 'Please try again.'),
+      );
       return;
     }
     navigation.replace('VoiceCall', {
@@ -86,7 +83,8 @@ export function CallOutcomeScreen({ navigation, route }: Props) {
   return (
     <ScreenSafeArea
       edges={['top', 'bottom', 'left', 'right']}
-      style={styles.screen}>
+      style={styles.screen}
+    >
       {showCloseHeader ? (
         <View style={styles.header}>
           <IconCircleButton
@@ -101,7 +99,8 @@ export function CallOutcomeScreen({ navigation, route }: Props) {
 
       <ScrollView
         contentContainerStyle={styles.center}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+      >
         {outcome === 'busy' ? (
           <>
             <View style={styles.badgeAvatarWrap}>
@@ -176,12 +175,12 @@ export function CallOutcomeScreen({ navigation, route }: Props) {
 
             <View style={styles.copyBlock}>
               <Text style={[typography.headlineMd, styles.headline]}>
-                Your coin balance ran out
+                More coins needed
               </Text>
               <Text style={[typography.bodyMd, styles.supporting]}>
-                {isVideo
-                  ? `The video call with ${creator.firstName} ended because your wallet reached 0 coins. Top up whenever you'd like to continue.`
-                  : `The voice call with ${creator.firstName} ended because your wallet reached 0 coins.`}
+                {coinsSpent > 0
+                  ? 'The call ended because there weren’t enough coins for the next minute.'
+                  : `You need enough coins for the first minute of the ${mode} call.`}
               </Text>
             </View>
 
@@ -270,7 +269,8 @@ export function CallOutcomeScreen({ navigation, route }: Props) {
               style={({ pressed }) => [
                 styles.rateBtn,
                 pressed && styles.rateBtnPressed,
-              ]}>
+              ]}
+            >
               <MaterialIcons
                 name="star"
                 size={18}
@@ -302,7 +302,8 @@ export function CallOutcomeScreen({ navigation, route }: Props) {
             <Pressable
               accessibilityRole="button"
               onPress={goDiscover}
-              style={styles.textLinkBtn}>
+              style={styles.textLinkBtn}
+            >
               <Text style={[typography.labelMd, styles.textLink]}>
                 Explore Other Creators
               </Text>
@@ -356,7 +357,8 @@ export function CallOutcomeScreen({ navigation, route }: Props) {
             <Pressable
               accessibilityRole="button"
               onPress={goDiscover}
-              style={styles.textLinkBtn}>
+              style={styles.textLinkBtn}
+            >
               <Text style={[typography.labelMd, styles.textLink]}>
                 Back to Discover
               </Text>
@@ -373,7 +375,10 @@ export function CallOutcomeScreen({ navigation, route }: Props) {
         onSubmit={() => {
           setFeedbackOpen(false);
           setFeedbackSubmitted(true);
-          Alert.alert('Feedback submitted', 'Thank you for sharing your feedback.');
+          Alert.alert(
+            'Feedback submitted',
+            'Thank you for sharing your feedback.',
+          );
         }}
         onSkip={() => setFeedbackOpen(false)}
       />

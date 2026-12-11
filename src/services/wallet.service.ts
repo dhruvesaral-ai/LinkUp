@@ -13,6 +13,14 @@ export type Wallet = {
   purchases: Array<CoinPurchase & { amountPaise: number; creditedAt: string }>;
   pending: CoinPurchase[];
   chatDebits?: { id: string; chargedCoins: number; createdAt: string; hasPhoto?: boolean }[];
+  callDebits?: {
+    id: string;
+    media: 'VOICE' | 'VIDEO';
+    createdAt: string;
+    chargedMinutes: number;
+    rateCoins: number;
+    chargedCoins: number;
+  }[];
 };
 
 type CheckoutOrder = {

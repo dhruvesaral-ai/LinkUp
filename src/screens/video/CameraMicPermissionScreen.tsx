@@ -38,7 +38,8 @@ export function CameraMicPermissionScreen({ navigation, route }: Props) {
         return res === RESULTS.GRANTED || res === RESULTS.LIMITED;
       });
       if (allGranted) {
-        navigation.replace('PreCallCameraPreview', {
+        navigation.replace('VoiceCall', {
+          mode: 'video',
           creatorId,
           peerName,
           creator,

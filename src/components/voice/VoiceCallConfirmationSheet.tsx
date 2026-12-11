@@ -40,7 +40,9 @@ export function VoiceCallConfirmationSheet({
             style={styles.avatar}
             resizeMode="cover"
           />
-          {creator.status === 'online' ? <View style={styles.onlineDot} /> : null}
+          {creator.status === 'online' ? (
+            <View style={styles.onlineDot} />
+          ) : null}
         </View>
         <View style={styles.creatorCopy}>
           <View style={styles.nameRow}>
@@ -85,7 +87,8 @@ export function VoiceCallConfirmationSheet({
       </View>
 
       <Text style={[typography.bodySm, styles.disclaimer]}>
-        Coins are deducted only after the call connects.
+        One minute is reserved when you dial and charged when you connect.
+        Each minute you start is charged in full. Unanswered calls are free.
       </Text>
 
       <View style={styles.actions}>
@@ -96,7 +99,8 @@ export function VoiceCallConfirmationSheet({
           style={({ pressed }) => [
             styles.startBtn,
             pressed && styles.startBtnPressed,
-          ]}>
+          ]}
+        >
           <Feather
             name={isVideo ? 'video' : 'phone'}
             size={20}

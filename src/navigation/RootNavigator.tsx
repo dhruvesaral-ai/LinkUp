@@ -87,6 +87,8 @@ export function RootNavigator() {
   const { profile, loading } = useProfileContext();
   const [banner, setBanner] = useState<ForegroundBanner | null>(null);
   const signedInRef = useRef(false);
+  const openedVoiceCallId = useRef<string | undefined>(undefined);
+  const refreshIncomingCalls = useRef<(() => void) | undefined>(undefined);
   const isSignedIn = !loading && Boolean(profile);
   signedInRef.current = isSignedIn;
 
@@ -98,6 +100,10 @@ export function RootNavigator() {
     const unsubscribeOpens = notificationService.subscribeNotificationOpens(
       target => {
         openChatFromNotification(target, signedInRef.current);
+      },
+      callId => {
+        openedVoiceCallId.current = callId;
+        refreshIncomingCalls.current?.();
       },
     );
     return () => {
@@ -156,13 +162,18 @@ export function RootNavigator() {
           currentScreen === 'VideoCall'
         )
           return;
-        const call = calls.find(
+        const openedId = openedVoiceCallId.current;
+        openedVoiceCallId.current = undefined;
+        const available = calls.filter(
           entry =>
             entry.id !== lastShown && Date.parse(entry.expiresAt) > Date.now(),
         );
+        const call =
+          available.find(entry => entry.id === openedId) ?? available[0];
         if (!call) return;
         lastShown = call.id;
         navigationRef.navigate('IncomingVoiceCall', {
+          mode: call.media === 'VIDEO' ? 'video' : 'voice',
           callId: call.id,
           callerId: call.callerId,
           peerName: call.caller?.displayName ?? 'Vibelo user',
@@ -194,12 +205,18 @@ export function RootNavigator() {
       'change',
       () => void checkIncoming(),
     );
+    const refresh = () => void checkIncoming();
+    refreshIncomingCalls.current = refresh;
+    const unsubscribePush =
+      notificationService.subscribeForegroundCallInvites(refresh);
     void checkIncoming();
     return () => {
       stopped = true;
       closeSocket();
       clearInterval(timer);
       subscription.remove();
+      unsubscribePush();
+      refreshIncomingCalls.current = undefined;
     };
   }, [isSignedIn]);
 

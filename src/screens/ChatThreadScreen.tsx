@@ -22,9 +22,16 @@ import { FirstPaidMessageSheet } from '../components/chat/FirstPaidMessageSheet'
 import { InsufficientCoinsSheet } from '../components/chat/InsufficientCoinsSheet';
 import { PhotoAttachmentSheet } from '../components/chat/PhotoAttachmentSheet';
 import { CreatorVerificationSheet } from '../components/safety/CreatorVerificationSheet';
+import { VoiceCallConfirmationSheet } from '../components/voice/VoiceCallConfirmationSheet';
+import type { DiscoverCreator } from '../data/mockCreators';
+import { applyPlatformRates } from '../hooks/usePricingCatalog';
 import { accountService } from '../services/account.service';
 import { authService } from '../services/auth.service';
+import { pricingService } from '../services/pricing.service';
+import { toCreatorProfile } from '../utils/discoveryCreator';
 import { pickProfilePhoto, takeProfilePhoto } from '../utils/profileMedia';
+import { launchVoiceCallFlow } from '../utils/voiceCallLaunch';
+import { launchVideoCallFlow } from '../utils/videoCallLaunch';
 import { IconCircleButton } from '../components/IconCircleButton';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { SoftButton } from '../components/SoftButton';
@@ -32,7 +39,7 @@ import { StatusPill } from '../components/StatusPill';
 import { VerifiedBadge } from '../components/VerifiedBadge';
 import { ScreenSkeleton } from '../components/system/ScreenSkeletons';
 import { useWallet } from '../context/WalletContext';
-import type { RootStackParamList } from '../navigation/types';
+import type { CallMediaMode, RootStackParamList } from '../navigation/types';
 import { ApiError } from '../services/api-method';
 import {
   chatService,
@@ -64,7 +71,18 @@ export function ChatThreadScreen({ route, navigation }: Props) {
     peerStatus,
     peerIsCreator,
   } = route.params;
-  const { refresh: refreshWallet } = useWallet();
+  const { balance, refresh: refreshWallet } = useWallet();
+  const [loadingCall, setLoadingCall] = useState(false);
+  const [callTarget, setCallTarget] = useState<{
+    creator: DiscoverCreator;
+    mode: CallMediaMode;
+  }>();
+  const [callShortfall, setCallShortfall] = useState<{
+    rate: number;
+    mode: CallMediaMode;
+  }>();
+  const callButtonDisabled =
+    loadingCall || peerIsCreator === false || !uuid.test(peerId);
   const [photoToken, setPhotoToken] = useState<string>();
   const [photoDraft, setPhotoDraft] = useState<{
     uri: string;
@@ -395,6 +413,53 @@ export function ChatThreadScreen({ route, navigation }: Props) {
     void send();
   }
 
+  async function openCall(mode: CallMediaMode) {
+    if (callButtonDisabled) return;
+    setLoadingCall(true);
+    try {
+      const [{ creators }, { plan }] = await Promise.all([
+        accountService.discoveryCreators(peerId),
+        pricingService.getActivePlan(),
+      ]);
+      const creator = creators.find(item => item.id === peerId);
+      if (!creator || !creator.isOnline) {
+        Alert.alert(
+          'Creator unavailable',
+          'Try calling when the creator is online.',
+        );
+        return;
+      }
+      if (!plan) {
+        Alert.alert('Calling unavailable', 'Rates haven’t been published yet.');
+        return;
+      }
+      setCallTarget({
+        creator: applyPlatformRates(toCreatorProfile(creator), plan),
+        mode,
+      });
+    } catch {
+      Alert.alert(`Couldn’t prepare the ${mode} call`, 'Please try again.');
+    } finally {
+      setLoadingCall(false);
+    }
+  }
+
+  function startCall(creator: DiscoverCreator, mode: CallMediaMode) {
+    setCallTarget(undefined);
+    const rate =
+      mode === 'video'
+        ? creator.rates.videoCoinsPerMin
+        : creator.rates.voiceCoinsPerMin;
+    if (balance < rate) {
+      setCallShortfall({ rate, mode });
+      return;
+    }
+    const launch = mode === 'video' ? launchVideoCallFlow : launchVoiceCallFlow;
+    void launch(navigation, creator).catch(() =>
+      Alert.alert(`Couldn’t start the ${mode} call`, 'Please try again.'),
+    );
+  }
+
   async function openProfile() {
     setOptionsOpen(false);
     if (openingProfile) return;
@@ -476,15 +541,17 @@ export function ChatThreadScreen({ route, navigation }: Props) {
             icon="phone"
             size={32}
             bordered={false}
-            disabled
-            accessibilityLabel="Voice call unavailable"
+            disabled={callButtonDisabled}
+            accessibilityLabel="Voice call"
+            onPress={() => void openCall('voice')}
           />
           <IconCircleButton
             icon="video"
             size={32}
             bordered={false}
-            disabled
-            accessibilityLabel="Video call unavailable"
+            disabled={callButtonDisabled}
+            accessibilityLabel="Video call"
+            onPress={() => void openCall('video')}
           />
           <IconCircleButton
             icon="more-vertical"
@@ -668,6 +735,27 @@ export function ChatThreadScreen({ route, navigation }: Props) {
           </View>
         </View>
       </KeyboardAvoidingView>
+      {callTarget && (
+        <VoiceCallConfirmationSheet
+          visible
+          creator={callTarget.creator}
+          mode={callTarget.mode}
+          balance={balance}
+          onStartCall={() => startCall(callTarget.creator, callTarget.mode)}
+          onCancel={() => setCallTarget(undefined)}
+        />
+      )}
+      <InsufficientCoinsSheet
+        visible={callShortfall != null}
+        currentBalance={balance}
+        requiredCoins={callShortfall?.rate ?? 0}
+        context={callShortfall?.mode}
+        onCancel={() => setCallShortfall(undefined)}
+        onRecharge={() => {
+          setCallShortfall(undefined);
+          navigation.navigate('BuyCoins', { returnOrigin: 'chat' });
+        }}
+      />
       <FirstPaidMessageSheet
         visible={quotedFirstPrice !== undefined}
         creatorName={peerName}
