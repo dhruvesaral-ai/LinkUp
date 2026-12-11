@@ -23,7 +23,11 @@ type Conversation = {
 };
 
 export type ConversationPreview = Conversation & {
-  peer: Pick<Person, 'id' | 'displayName' | 'avatarUrl'>;
+  peer: Pick<Person, 'id' | 'displayName' | 'avatarUrl'> & {
+    isCreator?: boolean;
+    isOnline?: boolean | null;
+    isVerified?: boolean;
+  };
   lastMessage: Message | null;
 };
 

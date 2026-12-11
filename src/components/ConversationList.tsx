@@ -15,15 +15,24 @@ import {
 } from '../services/chat.service';
 import { colors, radii, space, typography } from '../theme/tokens';
 import { SoftButton } from './SoftButton';
+import { VerifiedBadge } from './VerifiedBadge';
 import { ScreenSkeleton } from './system/ScreenSkeletons';
+
+const emptyChatsIllustration = require('../../assets/illustrations/empty-chats-illustration.png');
 
 type Props = {
   search?: string;
   onOpen: (item: ConversationPreview) => void;
   onDiscover?: () => void;
+  showResultCount?: boolean;
 };
 
-export function ConversationList({ search = '', onOpen, onDiscover }: Props) {
+export function ConversationList({
+  search = '',
+  onOpen,
+  onDiscover,
+  showResultCount = false,
+}: Props) {
   const query = search.trim();
   const [result, setResult] = useState<{
     query: string;
@@ -127,13 +136,43 @@ export function ConversationList({ search = '', onOpen, onDiscover }: Props) {
               onPress={() => setRevision(value => value + 1)}
             />
           </View>
+        ) : showResultCount && data ? (
+          <Text style={[typography.labelSm, styles.muted]}>
+            {data.conversations.length}
+            {data.nextCursor ? '+' : ''}{' '}
+            {data.conversations.length === 1 && !data.nextCursor
+              ? 'conversation found'
+              : 'conversations found'}
+          </Text>
         ) : undefined
       }
       ListEmptyComponent={
         error ? undefined : (
-          <View style={styles.empty}>
+          <View style={[styles.empty, styles.emptyArtwork]}>
+            {onDiscover ? (
+              <Image
+                source={emptyChatsIllustration}
+                style={styles.illustration}
+                resizeMode="contain"
+              />
+            ) : (
+              <View style={styles.emptyIcon}>
+                <Feather
+                  name="search"
+                  size={28}
+                  color={colors.onSurfaceVariant}
+                />
+              </View>
+            )}
             <Text style={typography.titleLg}>
-              {query ? 'No matching conversations' : 'No conversations yet'}
+              {onDiscover
+                ? 'Every connection starts with hello.'
+                : 'No conversations found'}
+            </Text>
+            <Text style={[typography.bodyMd, styles.muted]}>
+              {onDiscover
+                ? 'Discover someone you’d love to talk to.'
+                : 'Try a name or a keyword from your chat.'}
             </Text>
             {onDiscover && !query && (
               <SoftButton
@@ -163,20 +202,23 @@ export function ConversationList({ search = '', onOpen, onDiscover }: Props) {
             onPress={() => onOpen(item)}
             style={styles.card}
           >
-            {item.peer.avatarUrl ? (
-              <Image
-                source={{ uri: item.peer.avatarUrl }}
-                style={styles.avatar}
-              />
-            ) : (
-              <View style={[styles.avatar, styles.avatarFallback]}>
-                <Feather
-                  name="user"
-                  size={22}
-                  color={colors.onSurfaceVariant}
+            <View>
+              {item.peer.avatarUrl ? (
+                <Image
+                  source={{ uri: item.peer.avatarUrl }}
+                  style={styles.avatar}
                 />
-              </View>
-            )}
+              ) : (
+                <View style={[styles.avatar, styles.avatarFallback]}>
+                  <Feather
+                    name="user"
+                    size={22}
+                    color={colors.onSurfaceVariant}
+                  />
+                </View>
+              )}
+              {item.peer.isOnline && <View style={styles.onlineDot} />}
+            </View>
             <View style={styles.body}>
               <View style={styles.top}>
                 <Text
@@ -185,6 +227,7 @@ export function ConversationList({ search = '', onOpen, onDiscover }: Props) {
                 >
                   {name}
                 </Text>
+                {item.peer.isVerified && <VerifiedBadge size={16} />}
                 {item.lastMessage && (
                   <Text style={[typography.labelSm, styles.muted]}>
                     {new Date(item.lastMessage.createdAt).toLocaleDateString()}
@@ -226,4 +269,25 @@ const styles = StyleSheet.create({
   name: { flex: 1, color: colors.onSurface },
   muted: { color: colors.onSurfaceVariant },
   empty: { paddingVertical: space.md, gap: space.md },
+  emptyArtwork: { alignItems: 'center', paddingTop: space.xl },
+  illustration: { width: '80%', height: 190 },
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceSecondary,
+  },
+  onlineDot: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 13,
+    height: 13,
+    borderRadius: radii.pill,
+    backgroundColor: colors.success,
+    borderWidth: 2,
+    borderColor: colors.surfaceCard,
+  },
 });

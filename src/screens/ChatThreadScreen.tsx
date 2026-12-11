@@ -2,6 +2,9 @@ import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useCallback, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
   FlatList,
   Image,
   KeyboardAvoidingView,
@@ -13,6 +16,13 @@ import {
 } from 'react-native';
 import Feather from 'react-native-vector-icons/Feather';
 import { CoinBalancePill } from '../components/CoinBalancePill';
+import { ChatOptionsSheet } from '../components/chat/ChatOptionsSheet';
+import { FirstPaidMessageSheet } from '../components/chat/FirstPaidMessageSheet';
+import { InsufficientCoinsSheet } from '../components/chat/InsufficientCoinsSheet';
+import { PhotoAttachmentSheet } from '../components/chat/PhotoAttachmentSheet';
+import { CreatorVerificationSheet } from '../components/safety/CreatorVerificationSheet';
+import { accountService } from '../services/account.service';
+import { usePublishedPlan } from '../hooks/usePricingCatalog';
 import { IconCircleButton } from '../components/IconCircleButton';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { SoftButton } from '../components/SoftButton';
@@ -52,6 +62,13 @@ export function ChatThreadScreen({ route, navigation }: Props) {
     peerIsCreator,
   } = route.params;
   const { refresh: refreshWallet } = useWallet();
+  const { data: plan } = usePublishedPlan();
+  const [quotedFirstPrice, setQuotedFirstPrice] = useState<number>();
+  const [insufficientOpen, setInsufficientOpen] = useState(false);
+  const [attachmentsOpen, setAttachmentsOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [verificationOpen, setVerificationOpen] = useState(false);
+  const [openingProfile, setOpeningProfile] = useState(false);
   const [thread, setThread] = useState<ChatAccess & { id: string }>();
   const [messages, setMessages] = useState<Message[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -136,16 +153,19 @@ export function ChatThreadScreen({ route, navigation }: Props) {
     }
   }
 
-  async function send() {
+  async function send(confirmedPrice?: number) {
     const text = draft.trim();
+    const previousAttempt =
+      pending.current?.text === text ? pending.current : null;
     if (
       !thread ||
-      !thread.canSend ||
-      thread.priceCoins == null ||
       !text ||
-      sendingRef.current
+      sendingRef.current ||
+      (!previousAttempt && (!thread.canSend || thread.priceCoins == null))
     )
       return;
+    const price = previousAttempt?.price ?? confirmedPrice ?? thread.priceCoins;
+    if (price == null) return;
     sendingRef.current = true;
     setSending(true);
     setError('');
@@ -153,7 +173,7 @@ export function ChatThreadScreen({ route, navigation }: Props) {
       pending.current = {
         id: createClientMessageId(),
         text,
-        price: thread.priceCoins,
+        price,
       };
     try {
       const { message, access } = await chatService.sendMessage(
@@ -184,6 +204,56 @@ export function ChatThreadScreen({ route, navigation }: Props) {
   }
 
   const needsCoins = thread?.priceCoins != null && !thread.canSend;
+  const photoCost = plan?.photoCoinsPerPhoto;
+
+  function requestSend() {
+    if (!thread || sendingRef.current) return;
+    if (pending.current?.text === draft.trim()) {
+      void send();
+      return;
+    }
+    if (thread.priceCoins == null) return;
+    if (needsCoins) {
+      setInsufficientOpen(true);
+      return;
+    }
+    if (!draft.trim()) return;
+    if (
+      !pending.current &&
+      !messages.some(message => message.senderId !== peerId)
+    ) {
+      setQuotedFirstPrice(thread.priceCoins);
+      return;
+    }
+    void send();
+  }
+
+  async function openProfile() {
+    setOptionsOpen(false);
+    if (openingProfile) return;
+    setOpeningProfile(true);
+    try {
+      const { creators } = await accountService.discoveryCreators(peerId);
+      if (!creators[0]) {
+        Alert.alert('Creator profile unavailable');
+        return;
+      }
+      navigation.navigate('CreatorProfile', {
+        creatorId: peerId,
+        discoveryCreator: creators[0],
+      });
+    } catch {
+      Alert.alert('Couldn’t open the profile', 'Please try again.');
+    } finally {
+      setOpeningProfile(false);
+    }
+  }
+
+  function unavailable(label: string) {
+    setOptionsOpen(false);
+    setAttachmentsOpen(false);
+    Alert.alert(label, 'This action isn’t available in live chat yet.');
+  }
   return (
     <ScreenSafeArea
       edges={['top', 'left', 'right', 'bottom']}
@@ -199,23 +269,72 @@ export function ChatThreadScreen({ route, navigation }: Props) {
             accessibilityLabel="Back to messages"
             onPress={() => navigation.goBack()}
           />
-          {peerAvatarUri ? (
-            <Image source={{ uri: peerAvatarUri }} style={styles.avatar} />
-          ) : (
-            <View style={[styles.avatar, styles.avatarFallback]}>
-              <Feather name="user" size={20} color={colors.onSurfaceVariant} />
+          <Pressable
+            style={[styles.row, styles.grow]}
+            accessibilityRole="button"
+            accessibilityLabel={'View profile for ' + peerName}
+            disabled={openingProfile || peerIsCreator === false}
+            onPress={() => void openProfile()}
+          >
+            {peerAvatarUri ? (
+              <Image source={{ uri: peerAvatarUri }} style={styles.avatar} />
+            ) : (
+              <View style={[styles.avatar, styles.avatarFallback]}>
+                <Feather
+                  name="user"
+                  size={20}
+                  color={colors.onSurfaceVariant}
+                />
+              </View>
+            )}
+            <View style={styles.grow}>
+              <View style={styles.row}>
+                <Text
+                  numberOfLines={1}
+                  style={[typography.titleMd, styles.grow]}
+                >
+                  {peerName}
+                </Text>
+                {peerVerified && (
+                  <VerifiedBadge
+                    size={16}
+                    onPress={() => setVerificationOpen(true)}
+                  />
+                )}
+              </View>
+              {peerStatus && <StatusPill status={peerStatus} />}
             </View>
-          )}
-          <View style={styles.grow}>
-            <View style={styles.row}>
-              <Text numberOfLines={1} style={[typography.titleMd, styles.grow]}>
-                {peerName}
-              </Text>
-              {peerVerified && <VerifiedBadge size={16} />}
-            </View>
-            {peerStatus && <StatusPill status={peerStatus} />}
-          </View>
+          </Pressable>
+          <IconCircleButton
+            icon="phone"
+            size={32}
+            bordered={false}
+            disabled
+            accessibilityLabel="Voice call unavailable"
+          />
+          <IconCircleButton
+            icon="video"
+            size={32}
+            bordered={false}
+            disabled
+            accessibilityLabel="Video call unavailable"
+          />
+          <IconCircleButton
+            icon="more-vertical"
+            size={32}
+            bordered={false}
+            accessibilityLabel="Chat options"
+            onPress={() => setOptionsOpen(true)}
+          />
         </View>
+        {peerStatus === 'offline' && (
+          <View style={styles.offlineBanner}>
+            <Feather name="clock" size={16} color={colors.onPrimaryLight} />
+            <Text style={[typography.bodySm, { color: colors.onPrimaryLight }]}>
+              Offline · Replies later
+            </Text>
+          </View>
+        )}
         {error && (
           <View style={styles.notice}>
             <Text
@@ -245,6 +364,21 @@ export function ChatThreadScreen({ route, navigation }: Props) {
             inverted
             contentContainerStyle={styles.messages}
             keyExtractor={message => message.id}
+            ListHeaderComponent={
+              error && pending.current?.text === draft.trim() ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry sending message"
+                  onPress={requestSend}
+                  style={[styles.message, styles.failedBubble]}
+                >
+                  <Text style={typography.bodyMd}>{draft.trim()}</Text>
+                  <Text style={[typography.labelSm, styles.muted]}>
+                    Couldn’t confirm delivery · Tap to retry
+                  </Text>
+                </Pressable>
+              ) : undefined
+            }
             ListFooterComponent={
               nextCursor ? (
                 <SoftButton
@@ -277,7 +411,9 @@ export function ChatThreadScreen({ route, navigation }: Props) {
           <View style={styles.row}>
             <Text style={[typography.bodySm, styles.grow, styles.muted]}>
               {thread?.priceCoins != null
-                ? thread.priceCoins + ' coins per message'
+                ? thread.priceCoins +
+                  ' coins/msg' +
+                  (photoCost == null ? '' : ' · Photo ' + photoCost + ' coins')
                 : thread
                 ? 'Chat pricing unavailable'
                 : ' '}
@@ -289,6 +425,11 @@ export function ChatThreadScreen({ route, navigation }: Props) {
             />
           </View>
           <View style={styles.row}>
+            <IconCircleButton
+              icon="camera"
+              accessibilityLabel="Attach photo"
+              onPress={() => setAttachmentsOpen(true)}
+            />
             <TextInput
               style={styles.input}
               placeholder="Message"
@@ -297,26 +438,84 @@ export function ChatThreadScreen({ route, navigation }: Props) {
               onChangeText={setDraft}
               editable={!!thread && !sending}
               maxLength={4000}
-              onSubmitEditing={() => void send()}
+              onSubmitEditing={requestSend}
             />
-            {needsCoins ? (
-              <SoftButton
-                label="Get coins"
-                onPress={() =>
-                  navigation.navigate('BuyCoins', { returnOrigin: 'chat' })
-                }
-              />
-            ) : (
-              <SoftButton
-                label="Send"
-                loading={sending}
-                disabled={sending || !thread?.canSend || !draft.trim()}
-                onPress={() => void send()}
-              />
-            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                needsCoins ? 'Review insufficient coins' : 'Send message'
+              }
+              accessibilityState={{
+                busy: sending,
+                disabled:
+                  sending ||
+                  (!needsCoins && (!thread?.canSend || !draft.trim())),
+              }}
+              disabled={
+                sending || (!needsCoins && (!thread?.canSend || !draft.trim()))
+              }
+              onPress={requestSend}
+              style={styles.sendButton}
+            >
+              {sending ? (
+                <ActivityIndicator size="small" color={colors.onPrimary} />
+              ) : (
+                <Feather name="send" size={20} color={colors.onPrimary} />
+              )}
+            </Pressable>
           </View>
         </View>
       </KeyboardAvoidingView>
+      <FirstPaidMessageSheet
+        visible={quotedFirstPrice !== undefined}
+        creatorName={peerName}
+        creatorAvatarUri={peerAvatarUri}
+        creatorVerified={peerVerified}
+        priceCoins={quotedFirstPrice ?? 0}
+        balance={thread?.balance ?? 0}
+        onCancel={() => setQuotedFirstPrice(undefined)}
+        onConfirm={() => {
+          const price = quotedFirstPrice;
+          setQuotedFirstPrice(undefined);
+          void send(price);
+        }}
+      />
+      <InsufficientCoinsSheet
+        visible={insufficientOpen}
+        currentBalance={thread?.balance ?? 0}
+        requiredCoins={thread?.priceCoins ?? 0}
+        context="message"
+        onCancel={() => setInsufficientOpen(false)}
+        onRecharge={() => {
+          setInsufficientOpen(false);
+          navigation.navigate('BuyCoins', { returnOrigin: 'chat' });
+        }}
+      />
+      <PhotoAttachmentSheet
+        visible={attachmentsOpen}
+        photoCost={photoCost ?? 0}
+        onTakePhoto={() => unavailable('Photo sharing')}
+        onChooseGallery={() => unavailable('Photo sharing')}
+        onCancel={() => setAttachmentsOpen(false)}
+      />
+      <ChatOptionsSheet
+        visible={optionsOpen}
+        muted={false}
+        onViewProfile={() => void openProfile()}
+        onToggleMute={() => unavailable('Mute notifications')}
+        onClearConversation={() => unavailable('Clear conversation')}
+        onBlockCreator={() => unavailable('Block creator')}
+        onReportCreator={() => unavailable('Report creator')}
+        onCancel={() => setOptionsOpen(false)}
+      />
+      <CreatorVerificationSheet
+        visible={verificationOpen}
+        onClose={() => setVerificationOpen(false)}
+        onVisitSafetyCentre={() => {
+          setVerificationOpen(false);
+          navigation.navigate('SafetyCentre');
+        }}
+      />
     </ScreenSafeArea>
   );
 }
@@ -366,6 +565,27 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceSecondary,
   },
   outgoing: { alignSelf: 'flex-end', backgroundColor: colors.primaryLight },
+  failedBubble: {
+    alignSelf: 'flex-end',
+    borderWidth: 1,
+    borderColor: colors.error,
+  },
+  offlineBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.pageMargin,
+    paddingVertical: space.sm,
+    backgroundColor: colors.primaryLight,
+  },
+  sendButton: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   footer: {
     padding: space.pageMargin,
     gap: space.sm,

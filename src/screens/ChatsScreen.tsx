@@ -5,14 +5,14 @@ import {
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Feather from 'react-native-vector-icons/Feather';
 import { CoinBalancePill } from '../components/CoinBalancePill';
 import { ConversationList } from '../components/ConversationList';
-import { IconCircleButton } from '../components/IconCircleButton';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { useWallet } from '../context/WalletContext';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
-import { colors, space, typography } from '../theme/tokens';
+import { colors, radii, space, typography } from '../theme/tokens';
 
 type Nav = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Chats'>,
@@ -26,15 +26,40 @@ export function ChatsScreen() {
     <ScreenSafeArea style={styles.screen}>
       <View style={styles.header}>
         <Text style={[typography.headlineLg, styles.title]}>Messages</Text>
-        <IconCircleButton
-          icon="search"
-          accessibilityLabel="Search conversations"
-          onPress={() => navigation.navigate('ChatSearch')}
-        />
         <CoinBalancePill
           balance={balance}
           onPress={() => navigation.navigate('MyWallet')}
         />
+      </View>
+      <View style={styles.tools}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Search conversations"
+          style={styles.search}
+          onPress={() => navigation.navigate('ChatSearch')}
+        >
+          <Feather name="search" size={20} color={colors.onSurfaceVariant} />
+          <Text style={[typography.bodyMd, styles.muted]}>
+            Search conversations...
+          </Text>
+        </Pressable>
+        <View style={styles.chips} accessibilityRole="tablist">
+          <Text
+            accessibilityRole="tab"
+            accessibilityState={{ selected: true }}
+            style={[typography.labelMd, styles.all]}
+          >
+            All
+          </Text>
+          <Text
+            accessibilityRole="tab"
+            accessibilityLabel="Unread filter, unavailable"
+            accessibilityState={{ disabled: true }}
+            style={[typography.labelMd, styles.unread]}
+          >
+            Unread
+          </Text>
+        </View>
       </View>
       <ConversationList
         onDiscover={() => navigation.navigate('Discover')}
@@ -44,6 +69,14 @@ export function ChatsScreen() {
             peerId: item.peer.id,
             peerName: item.peer.displayName || 'Vibelo user',
             peerAvatarUri: item.peer.avatarUrl ?? undefined,
+            peerVerified: item.peer.isVerified,
+            peerStatus:
+              item.peer.isOnline == null
+                ? undefined
+                : item.peer.isOnline
+                ? 'online'
+                : 'offline',
+            peerIsCreator: item.peer.isCreator,
           })
         }
       />
@@ -62,4 +95,33 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   title: { flex: 1, color: colors.onSurface },
+  tools: {
+    paddingHorizontal: space.pageMargin,
+    paddingTop: space.md,
+    gap: space.md,
+  },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    padding: space.md,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surfaceSecondary,
+  },
+  muted: { color: colors.onSurfaceVariant },
+  chips: { flexDirection: 'row', gap: space.sm },
+  all: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryLight,
+    color: colors.onPrimaryLight,
+  },
+  unread: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceSecondary,
+    color: colors.muted,
+  },
 });

@@ -99,9 +99,10 @@ export class AccountService {
     );
   }
 
-  discoveryCreators() {
+  discoveryCreators(creatorId?: string) {
+    const query = creatorId ? '?creatorId=' + encodeURIComponent(creatorId) : '';
     return authService.http.get<{ creators: DiscoveryCreator[] }>(
-      '/api/discovery/creators',
+      '/api/discovery/creators' + query,
     );
   }
 

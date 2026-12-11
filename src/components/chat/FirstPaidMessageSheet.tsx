@@ -1,4 +1,5 @@
 import React from 'react';
+import Feather from 'react-native-vector-icons/Feather';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BottomSheetModal } from '../BottomSheetModal';
 import { SoftButton } from '../SoftButton';
@@ -8,7 +9,7 @@ import { colors, radii, space, typography } from '../../theme/tokens';
 type Props = {
   visible: boolean;
   creatorName: string;
-  creatorAvatarUri: string;
+  creatorAvatarUri?: string;
   creatorVerified?: boolean;
   priceCoins: number;
   balance: number;
@@ -31,11 +32,22 @@ export function FirstPaidMessageSheet({
   return (
     <BottomSheetModal visible={visible} onClose={onCancel}>
       <View style={styles.creatorRow}>
-        <Image
-          source={{ uri: creatorAvatarUri }}
-          style={styles.avatar}
-          resizeMode="cover"
-        />
+        {creatorAvatarUri ? (
+          <Image
+            source={{ uri: creatorAvatarUri }}
+            style={styles.avatar}
+            resizeMode="cover"
+          />
+        ) : (
+          <View
+            style={[
+              styles.avatar,
+              { alignItems: 'center', justifyContent: 'center' },
+            ]}
+          >
+            <Feather name="user" size={20} color={colors.onSurfaceVariant} />
+          </View>
+        )}
         <View style={styles.creatorCopy}>
           <View style={styles.nameRow}>
             <Text numberOfLines={1} style={[typography.titleMd, styles.name]}>
@@ -44,7 +56,7 @@ export function FirstPaidMessageSheet({
             {creatorVerified ? <VerifiedBadge size={18} /> : null}
           </View>
           <Text style={[typography.bodySm, styles.subtext]}>
-            Outgoing messages are charged using coins when delivered.
+            Coins are deducted when Vibelo saves your message.
           </Text>
         </View>
       </View>
@@ -85,7 +97,8 @@ export function FirstPaidMessageSheet({
           style={({ pressed }) => [
             styles.primaryBtn,
             pressed && styles.primaryBtnPressed,
-          ]}>
+          ]}
+        >
           <Text style={[typography.labelLg, styles.primaryText]}>
             Send Message · {priceCoins} coins
           </Text>
