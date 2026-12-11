@@ -3,6 +3,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Alert,
   Pressable,
   FlatList,
@@ -22,7 +23,8 @@ import { InsufficientCoinsSheet } from '../components/chat/InsufficientCoinsShee
 import { PhotoAttachmentSheet } from '../components/chat/PhotoAttachmentSheet';
 import { CreatorVerificationSheet } from '../components/safety/CreatorVerificationSheet';
 import { accountService } from '../services/account.service';
-import { usePublishedPlan } from '../hooks/usePricingCatalog';
+import { authService } from '../services/auth.service';
+import { pickProfilePhoto, takeProfilePhoto } from '../utils/profileMedia';
 import { IconCircleButton } from '../components/IconCircleButton';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { SoftButton } from '../components/SoftButton';
@@ -41,6 +43,7 @@ import {
 import { colors, radii, space, typography } from '../theme/tokens';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ChatThread'>;
+const disconnectedSyncDelay = 30_000;
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 function mergeMessages(current: Message[], incoming: Message[]) {
@@ -62,7 +65,15 @@ export function ChatThreadScreen({ route, navigation }: Props) {
     peerIsCreator,
   } = route.params;
   const { refresh: refreshWallet } = useWallet();
-  const { data: plan } = usePublishedPlan();
+  const [photoToken, setPhotoToken] = useState<string>();
+  const [photoDraft, setPhotoDraft] = useState<{
+    uri: string;
+    id: string;
+    price?: number;
+  }>();
+  const [photoShortfall, setPhotoShortfall] = useState<number>();
+  const pickingPhoto = useRef(false);
+  const pendingPicker = useRef<'camera' | 'gallery' | undefined>(undefined);
   const [quotedFirstPrice, setQuotedFirstPrice] = useState<number>();
   const [insufficientOpen, setInsufficientOpen] = useState(false);
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
@@ -84,11 +95,35 @@ export function ChatThreadScreen({ route, navigation }: Props) {
 
   useFocusEffect(
     useCallback(() => {
-      let current = true;
+      let focused = true;
+      let active = false;
+      let connected = false;
+      let closeSocket: (() => void) | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let id = chatId && uuid.test(chatId) ? chatId : undefined;
-      let firstLoad = true;
-      async function load() {
+      let checkpoint: Message | undefined;
+      let initialized = false;
+      let syncing = false;
+      let syncAgain = false;
+
+      function scheduleSync() {
+        if (!focused || !active || timer) return;
+        timer = setTimeout(() => {
+          timer = undefined;
+          void sync();
+        }, disconnectedSyncDelay);
+      }
+
+      async function sync() {
+        if (!focused || !active) return;
+        if (syncing) {
+          syncAgain = true;
+          return;
+        }
+        clearTimeout(timer);
+        timer = undefined;
+        syncing = true;
+        let failed = false;
         try {
           if (!id) {
             if (!uuid.test(peerId))
@@ -100,38 +135,100 @@ export function ChatThreadScreen({ route, navigation }: Props) {
               )
             ).conversation.id;
           }
-          const [access, history] = await Promise.all([
+          const after = checkpoint?.id;
+          const [access, history, token] = await Promise.all([
             chatService.getConversation(id),
-            chatService.listMessages(id),
+            chatService.listMessages(
+              id,
+              after ? { direction: 'after', id: after } : undefined,
+            ),
+            authService.accessToken(),
           ]);
-          if (!current) return;
-          setThread({
-            id,
-            canSend: access.canSend,
-            priceCoins: access.priceCoins,
-            balance: access.balance,
-          });
-          setMessages(previous => mergeMessages(previous, history.messages));
-          if (firstLoad) {
-            setNextCursor(history.nextCursor ?? null);
-            firstLoad = false;
+          if (!focused || !active) return;
+          setPhotoToken(token);
+          setThread({ ...access, id });
+          if (!initialized) {
+            setNextCursor(history.nextCursor);
+            initialized = true;
+            setError('');
+          }
+
+          let page = history;
+          while (true) {
+            for (const message of page.messages) {
+              if (!checkpoint || message.sequence > checkpoint.sequence) {
+                checkpoint = message;
+              }
+            }
+            const incoming = page.messages;
+            setMessages(previous => mergeMessages(previous, incoming));
+            if (!after || !page.nextCursor) break;
+            const next = await chatService.listMessages(id, {
+              direction: 'after',
+              id: page.nextCursor,
+            });
+            if (!focused || !active) return;
+            page = next;
           }
         } catch (failure) {
-          if (current && firstLoad)
+          failed = true;
+          if (focused && active && !initialized)
             setError(
               failure instanceof Error
                 ? failure.message
                 : 'Could not load this chat.',
             );
         } finally {
-          if (current && !firstLoad)
-            timer = setTimeout(() => void load(), 5000);
+          syncing = false;
+          if (syncAgain) {
+            syncAgain = false;
+            void sync();
+          } else if (failed || !connected) {
+            scheduleSync();
+          }
         }
       }
-      void load();
+
+      function updateActivity(state: string | null) {
+        const foreground = state === 'active' || state === null;
+        if (foreground === active) return;
+        active = foreground;
+        if (!active) {
+          clearTimeout(timer);
+          timer = undefined;
+          closeSocket?.();
+          closeSocket = undefined;
+          connected = false;
+          return;
+        }
+
+        closeSocket = chatService.openSocket(
+          message => {
+            if (!focused || !active || message.conversationId !== id) return;
+            setMessages(previous => mergeMessages(previous, [message]));
+            if (!initialized) return;
+            if (!checkpoint || message.sequence > checkpoint.sequence + 1) {
+              void sync();
+            } else if (message.sequence === checkpoint.sequence + 1) {
+              checkpoint = message;
+            }
+          },
+          isConnected => {
+            connected = isConnected;
+            if (isConnected) void sync();
+            else scheduleSync();
+          },
+        );
+        void sync();
+      }
+
+      const subscription = AppState.addEventListener('change', updateActivity);
+      updateActivity(AppState.currentState ?? null);
       return () => {
-        current = false;
+        focused = false;
+        subscription.remove();
         clearTimeout(timer);
+        closeSocket?.();
       };
     }, [chatId, peerId, peerIsCreator, revision]),
   );
@@ -204,7 +301,77 @@ export function ChatThreadScreen({ route, navigation }: Props) {
   }
 
   const needsCoins = thread?.priceCoins != null && !thread.canSend;
-  const photoCost = plan?.photoCoinsPerPhoto;
+  const photoCost = thread?.photoPriceCoins;
+
+  function requestPhoto(source: 'camera' | 'gallery') {
+    if (pickingPhoto.current || pendingPicker.current || sendingRef.current)
+      return;
+    setAttachmentsOpen(false);
+    if (Platform.OS === 'ios') {
+      pendingPicker.current = source;
+    } else {
+      void choosePhoto(source);
+    }
+  }
+
+  async function choosePhoto(source: 'camera' | 'gallery') {
+    pickingPhoto.current = true;
+    setError('');
+    try {
+      const uri = await (source === 'camera'
+        ? takeProfilePhoto()
+        : pickProfilePhoto());
+      if (uri) setPhotoDraft({ uri, id: createClientMessageId() });
+    } catch (failure) {
+      setError(
+        failure instanceof Error
+          ? failure.message
+          : 'Could not select a photo.',
+      );
+    } finally {
+      pickingPhoto.current = false;
+    }
+  }
+
+  async function sendPhoto() {
+    if (!thread || !photoDraft || sendingRef.current) return;
+    const price = photoDraft.price ?? photoCost;
+    if (price == null) return;
+    if (photoDraft.price == null && thread.balance < price) {
+      setPhotoShortfall(price);
+      return;
+    }
+    sendingRef.current = true;
+    setSending(true);
+    setError('');
+    setPhotoDraft({ ...photoDraft, price });
+    try {
+      const { message, access } = await chatService.sendPhoto(
+        thread.id,
+        photoDraft.id,
+        photoDraft.uri,
+        price,
+      );
+      setThread({ ...access, id: thread.id });
+      setMessages(previous => mergeMessages(previous, [message]));
+      setPhotoDraft(undefined);
+      void refreshWallet().catch(() => {});
+    } catch (failure) {
+      setError(
+        failure instanceof Error
+          ? failure.message
+          : 'Could not send the photo.',
+      );
+      if (failure instanceof ApiError && failure.status < 500) {
+        setPhotoDraft({ ...photoDraft, price: undefined });
+        setRevision(value => value + 1);
+        if (failure.status === 402) setPhotoShortfall(price);
+      }
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  }
 
   function requestSend() {
     if (!thread || sendingRef.current) return;
@@ -260,7 +427,7 @@ export function ChatThreadScreen({ route, navigation }: Props) {
       style={styles.screen}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.grow}
       >
         <View style={styles.header}>
@@ -361,6 +528,8 @@ export function ChatThreadScreen({ route, navigation }: Props) {
         ) : (
           <FlatList
             data={messages}
+            style={styles.grow}
+            keyboardShouldPersistTaps="handled"
             inverted
             contentContainerStyle={styles.messages}
             keyExtractor={message => message.id}
@@ -392,7 +561,16 @@ export function ChatThreadScreen({ route, navigation }: Props) {
               const outgoing = item.senderId !== peerId;
               return (
                 <View style={[styles.message, outgoing && styles.outgoing]}>
-                  <Text style={typography.bodyMd}>{item.text}</Text>
+                  {item.hasPhoto && photoToken ? (
+                    <Image
+                      accessibilityLabel="Shared photo"
+                      source={chatService.photoSource(item, photoToken)}
+                      style={styles.chatPhoto}
+                      resizeMode="contain"
+                    />
+                  ) : (
+                    <Text style={typography.bodyMd}>{item.text}</Text>
+                  )}
                   <Text style={[typography.labelSm, styles.muted]}>
                     {new Date(item.createdAt).toLocaleTimeString([], {
                       hour: 'numeric',
@@ -408,6 +586,29 @@ export function ChatThreadScreen({ route, navigation }: Props) {
           />
         )}
         <View style={styles.footer}>
+          {photoDraft && (
+            <View style={styles.row}>
+              <Image
+                accessibilityLabel="Photo preview"
+                source={{ uri: photoDraft.uri }}
+                style={styles.photoPreview}
+              />
+              <SoftButton
+                label="Remove"
+                variant="secondary"
+                disabled={sending}
+                onPress={() => setPhotoDraft(undefined)}
+              />
+              <SoftButton
+                label={`Send photo · ${
+                  photoDraft.price ?? photoCost ?? '—'
+                } coins`}
+                loading={sending}
+                disabled={sending || (photoDraft.price ?? photoCost) == null}
+                onPress={() => void sendPhoto()}
+              />
+            </View>
+          )}
           <View style={styles.row}>
             <Text style={[typography.bodySm, styles.grow, styles.muted]}>
               {thread?.priceCoins != null
@@ -428,6 +629,7 @@ export function ChatThreadScreen({ route, navigation }: Props) {
             <IconCircleButton
               icon="camera"
               accessibilityLabel="Attach photo"
+              disabled={photoCost == null || !!photoDraft || sending}
               onPress={() => setAttachmentsOpen(true)}
             />
             <TextInput
@@ -481,21 +683,30 @@ export function ChatThreadScreen({ route, navigation }: Props) {
         }}
       />
       <InsufficientCoinsSheet
-        visible={insufficientOpen}
+        visible={insufficientOpen || photoShortfall != null}
         currentBalance={thread?.balance ?? 0}
-        requiredCoins={thread?.priceCoins ?? 0}
-        context="message"
-        onCancel={() => setInsufficientOpen(false)}
+        requiredCoins={photoShortfall ?? thread?.priceCoins ?? 0}
+        context={photoShortfall != null ? 'photo' : 'message'}
+        onCancel={() => {
+          setInsufficientOpen(false);
+          setPhotoShortfall(undefined);
+        }}
         onRecharge={() => {
           setInsufficientOpen(false);
+          setPhotoShortfall(undefined);
           navigation.navigate('BuyCoins', { returnOrigin: 'chat' });
         }}
       />
       <PhotoAttachmentSheet
         visible={attachmentsOpen}
         photoCost={photoCost ?? 0}
-        onTakePhoto={() => unavailable('Photo sharing')}
-        onChooseGallery={() => unavailable('Photo sharing')}
+        onTakePhoto={() => requestPhoto('camera')}
+        onChooseGallery={() => requestPhoto('gallery')}
+        onDismiss={() => {
+          const source = pendingPicker.current;
+          pendingPicker.current = undefined;
+          if (source) void choosePhoto(source);
+        }}
         onCancel={() => setAttachmentsOpen(false)}
       />
       <ChatOptionsSheet
@@ -521,6 +732,8 @@ export function ChatThreadScreen({ route, navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
+  chatPhoto: { width: 190, height: 190, borderRadius: radii.md },
+  photoPreview: { width: 48, height: 48, borderRadius: radii.sm },
   screen: { flex: 1, backgroundColor: colors.surface },
   grow: { flex: 1 },
   header: {

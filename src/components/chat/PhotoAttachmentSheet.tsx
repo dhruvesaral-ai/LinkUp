@@ -11,6 +11,7 @@ type Props = {
   onTakePhoto: () => void;
   onChooseGallery: () => void;
   onCancel: () => void;
+  onDismiss?: () => void;
 };
 
 export function PhotoAttachmentSheet({
@@ -19,9 +20,10 @@ export function PhotoAttachmentSheet({
   onTakePhoto,
   onChooseGallery,
   onCancel,
+  onDismiss,
 }: Props) {
   return (
-    <BottomSheetModal visible={visible} onClose={onCancel}>
+    <BottomSheetModal visible={visible} onClose={onCancel} onDismiss={onDismiss}>
       <View style={styles.headerRow}>
         <Text style={[typography.titleMd, styles.title]}>Share a photo</Text>
         <View style={styles.costPill}>

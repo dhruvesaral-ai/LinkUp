@@ -106,15 +106,15 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     const date = new Date(debit.createdAt);
     transactions.push({
       id: debit.id,
-      category: 'chats',
-      title: 'Chat message',
+      category: debit.hasPhoto ? 'photos' : 'chats',
+      title: debit.hasPhoto ? 'Chat photo' : 'Chat message',
       dateGroup:
         date.toDateString() === new Date().toDateString() ? 'Today' : 'Earlier',
       timeLabel: date.toLocaleString(),
-      subtitle: 'Message sent',
+      subtitle: debit.hasPhoto ? 'Photo sent' : 'Message sent',
       coinsDelta: -debit.chargedCoins,
       status: 'Completed',
-      serviceLabel: 'Chat',
+      serviceLabel: debit.hasPhoto ? 'Photo sharing' : 'Chat',
     });
   }
   const transactionTimes = new Map([

@@ -75,11 +75,9 @@ export function CallOutcomeScreen({ navigation, route }: Props) {
       return;
     }
     navigation.replace('VoiceCall', {
-      callId: `call-${creator.id}`,
       peerName: creator.fullName,
       creatorId: creator.id,
       creator,
-      initialPhase: 'outgoing',
     });
   };
 

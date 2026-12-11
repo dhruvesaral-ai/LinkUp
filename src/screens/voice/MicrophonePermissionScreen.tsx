@@ -34,11 +34,9 @@ export function MicrophonePermissionScreen({ navigation, route }: Props) {
       const result = await request(permission);
       if (result === RESULTS.GRANTED || result === RESULTS.LIMITED) {
         navigation.replace('VoiceCall', {
-          callId: `call-${creatorId}`,
           peerName,
           creatorId,
           creator,
-          initialPhase: 'outgoing',
         });
         return;
       }

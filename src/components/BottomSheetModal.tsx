@@ -12,6 +12,7 @@ import { colors, radii, space } from '../theme/tokens';
 type Props = {
   visible: boolean;
   onClose: () => void;
+  onDismiss?: () => void;
   children: React.ReactNode;
   contentStyle?: ViewStyle;
 };
@@ -19,6 +20,7 @@ type Props = {
 export function BottomSheetModal({
   visible,
   onClose,
+  onDismiss,
   children,
   contentStyle,
 }: Props) {
@@ -30,7 +32,8 @@ export function BottomSheetModal({
       transparent
       animationType="fade"
       statusBarTranslucent
-      onRequestClose={onClose}>
+      onRequestClose={onClose}
+      onDismiss={onDismiss}>
       <View style={styles.overlay}>
         <Pressable
           accessibilityLabel="Close sheet"

@@ -10,6 +10,7 @@ export type Message = {
   clientMessageId: string;
   text: string;
   chargedCoins: number;
+  hasPhoto?: boolean;
   sequence: number;
   createdAt: string;
 };
@@ -34,6 +35,7 @@ export type ConversationPreview = Conversation & {
 export type ChatAccess = {
   canSend: boolean;
   priceCoins: number | null;
+  photoPriceCoins?: number | null;
   balance: number;
 };
 
@@ -82,7 +84,12 @@ export class ChatService {
     }>(`/api/chats/${encodeURIComponent(id)}/messages${query}`);
   }
 
-  sendMessage(id: string, clientMessageId: string, text: string, priceCoins: number) {
+  sendMessage(
+    id: string,
+    clientMessageId: string,
+    text: string,
+    priceCoins: number,
+  ) {
     return authService.http.post<{ message: Message; access: ChatAccess }>(
       `/api/chats/${encodeURIComponent(id)}/messages`,
       {
@@ -93,7 +100,40 @@ export class ChatService {
     );
   }
 
-  openSocket(onMessage: (message: Message) => void, onConnect: () => void) {
+  sendPhoto(
+    id: string,
+    clientMessageId: string,
+    uri: string,
+    priceCoins: number,
+  ) {
+    const query = new URLSearchParams({
+      clientMessageId,
+      priceCoins: String(priceCoins),
+    });
+    const form = new FormData();
+    form.append('file', {
+      uri,
+      name: 'photo',
+      type: 'application/octet-stream',
+    });
+    return authService.http.post<{ message: Message; access: ChatAccess }>(
+      `/api/chats/${encodeURIComponent(id)}/photos?${query}`,
+      form,
+    );
+  }
+
+  photoSource(message: Message, token: string) {
+    return {
+      uri: `${apiOrigin}/api/chats/${message.conversationId}/messages/${message.id}/photo`,
+      headers: { Authorization: `Bearer ${token}` },
+    };
+  }
+
+  openSocket(
+    onMessage: ((message: Message) => void) | undefined,
+    onConnectionChange: (connected: boolean) => void,
+    onVoiceInvite?: () => void,
+  ) {
     const socket = io(apiOrigin, {
       auth: callback => {
         void authService.accessToken().then(
@@ -102,12 +142,24 @@ export class ChatService {
         );
       },
     });
-    socket.on('chat:message', onMessage);
-    socket.on('connect', onConnect);
+    let authRetry: ReturnType<typeof setTimeout> | undefined;
+    if (onMessage) socket.on('chat:message', onMessage);
+    if (onVoiceInvite) socket.on('voice:invite', onVoiceInvite);
+    socket.on('connect', () => onConnectionChange(true));
+    socket.on('connect_error', () => {
+      onConnectionChange(false);
+      if (!socket.active) {
+        clearTimeout(authRetry);
+        authRetry = setTimeout(() => socket.connect(), 5_000);
+      }
+    });
     socket.on('disconnect', reason => {
+      onConnectionChange(false);
       if (reason === 'io server disconnect') socket.connect();
     });
     return () => {
+      clearTimeout(authRetry);
+      socket.removeAllListeners();
       socket.disconnect();
     };
   }

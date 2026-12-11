@@ -51,16 +51,18 @@ export type RootStackParamList = {
     creator?: DiscoverCreator;
   };
   IncomingVoiceCall: {
-    creatorId: string;
+    callId: string;
+    callerId: string;
     peerName: string;
-    creator?: DiscoverCreator;
+    peerAvatar?: string;
+    expiresAt: string;
   };
   VoiceCall: {
-    callId: string;
+    callId?: string;
+    peerAvatar?: string;
     peerName: string;
     creatorId?: string;
     creator?: DiscoverCreator;
-    initialPhase?: 'outgoing' | 'active';
   };
   CallOutcome: {
     mode?: CallMediaMode;

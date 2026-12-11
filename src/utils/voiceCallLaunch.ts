@@ -17,11 +17,9 @@ export async function launchVoiceCallFlow(
 
   if (status === RESULTS.GRANTED || status === RESULTS.LIMITED) {
     navigation.navigate('VoiceCall', {
-      callId: `call-${creator.id}`,
       peerName,
       creatorId: creator.id,
       creator,
-      initialPhase: 'outgoing',
     });
     return;
   }

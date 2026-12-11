@@ -12,7 +12,7 @@ export type Wallet = {
   checkoutEnabled: boolean;
   purchases: Array<CoinPurchase & { amountPaise: number; creditedAt: string }>;
   pending: CoinPurchase[];
-  chatDebits?: { id: string; chargedCoins: number; createdAt: string }[];
+  chatDebits?: { id: string; chargedCoins: number; createdAt: string; hasPhoto?: boolean }[];
 };
 
 type CheckoutOrder = {

@@ -1,7 +1,15 @@
+import { chatService } from '../services/chat.service';
+import { voiceCallService } from '../services/voice-call.service';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  AppState,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { VibeloLogo } from '../components/VibeloLogo';
@@ -107,11 +115,100 @@ export function RootNavigator() {
     flushPendingNotification(true);
   }, [isSignedIn]);
 
+  useEffect(() => {
+    if (!isSignedIn) return;
+    let running = false;
+    let recheck = false;
+    let stopped = false;
+    let connected = false;
+    let lastShown: string | undefined;
+    async function checkIncoming() {
+      if (
+        stopped ||
+        AppState.currentState !== 'active' ||
+        !navigationRef.isReady()
+      )
+        return;
+      const screen = navigationRef.getCurrentRoute()?.name;
+      if (
+        screen === 'VoiceCall' ||
+        screen === 'IncomingVoiceCall' ||
+        screen === 'VideoCall'
+      )
+        return;
+      if (running) {
+        recheck = true;
+        return;
+      }
+      running = true;
+      try {
+        const { calls } = await voiceCallService.listIncoming();
+        if (
+          stopped ||
+          AppState.currentState !== 'active' ||
+          !navigationRef.isReady()
+        )
+          return;
+        const currentScreen = navigationRef.getCurrentRoute()?.name;
+        if (
+          currentScreen === 'VoiceCall' ||
+          currentScreen === 'IncomingVoiceCall' ||
+          currentScreen === 'VideoCall'
+        )
+          return;
+        const call = calls.find(
+          entry =>
+            entry.id !== lastShown && Date.parse(entry.expiresAt) > Date.now(),
+        );
+        if (!call) return;
+        lastShown = call.id;
+        navigationRef.navigate('IncomingVoiceCall', {
+          callId: call.id,
+          callerId: call.callerId,
+          peerName: call.caller?.displayName ?? 'Vibelo user',
+          peerAvatar: call.caller?.avatarUrl ?? undefined,
+          expiresAt: call.expiresAt,
+        });
+      } catch {
+        // A temporary connection failure will be retried on the next check.
+      } finally {
+        running = false;
+        if (recheck) {
+          recheck = false;
+          void checkIncoming();
+        }
+      }
+    }
+    const closeSocket = chatService.openSocket(
+      undefined,
+      online => {
+        connected = online;
+        if (online) void checkIncoming();
+      },
+      () => void checkIncoming(),
+    );
+    const timer = setInterval(() => {
+      if (!connected) void checkIncoming();
+    }, 15_000);
+    const subscription = AppState.addEventListener(
+      'change',
+      () => void checkIncoming(),
+    );
+    void checkIncoming();
+    return () => {
+      stopped = true;
+      closeSocket();
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [isSignedIn]);
+
   if (loading) {
     return (
       <ScreenSafeArea
         edges={['top', 'bottom', 'left', 'right']}
-        style={styles.boot}>
+        style={styles.boot}
+      >
         <View />
         <View style={styles.bootBrand}>
           <VibeloLogo width={180} />
@@ -132,13 +229,17 @@ export function RootNavigator() {
       >
         <Stack.Navigator
           key={profile ? 'signed-in' : 'signed-out'}
-          screenOptions={{ headerShown: false }}>
+          screenOptions={{ headerShown: false }}
+        >
           {!profile ? (
             <Stack.Screen name="Onboarding" component={OnboardingNavigator} />
           ) : (
             <Stack.Screen name="Main" component={MainTabs} />
           )}
-          <Stack.Screen name="CreatorProfile" component={CreatorProfileScreen} />
+          <Stack.Screen
+            name="CreatorProfile"
+            component={CreatorProfileScreen}
+          />
           <Stack.Screen name="ChatSearch" component={ChatSearchScreen} />
           <Stack.Screen name="ChatThread" component={ChatThreadScreen} />
           <Stack.Screen

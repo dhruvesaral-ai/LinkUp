@@ -1,6 +1,14 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React, { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  Image,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { BlockConfirmationSheet } from '../components/chat/BlockConfirmationSheet';
 import { ReportCreatorSheet } from '../components/safety/ReportCreatorSheet';
@@ -12,9 +20,9 @@ import {
   AudioOutputSheet,
   type AudioRoute,
 } from '../components/voice/AudioOutputSheet';
-import { QuickRechargeSheet } from '../components/voice/QuickRechargeSheet';
 import { useProfileSettings } from '../context/ProfileSettingsContext';
-import { useWallet } from '../context/WalletContext';
+import type { IRtcEngine, IRtcEngineEventHandler } from 'react-native-agora';
+import { voiceCallService } from '../services/voice-call.service';
 import { findMockCreator } from '../data/mockCreators';
 import type { RootStackParamList } from '../navigation/types';
 import { colors, radii, space, typography } from '../theme/tokens';
@@ -29,99 +37,261 @@ function formatDuration(totalSeconds: number) {
 
 export function VoiceCallScreen({ navigation, route }: Props) {
   const {
+    callId,
     peerName,
+    peerAvatar,
     creatorId,
     creator: routeCreator,
-    initialPhase = 'outgoing',
   } = route.params;
   const creator = routeCreator ?? findMockCreator(creatorId, peerName);
-  const { balance, spendCoins } = useWallet();
+  const avatar = callId ? peerAvatar : creator.photos[0];
+  const verified = !callId && creator.isVerified;
+  const peer = callId
+    ? {
+        ...creator,
+        id: creatorId ?? '',
+        fullName: peerName,
+        firstName: peerName,
+        photos: avatar ? [avatar] : [],
+        isVerified: false,
+      }
+    : creator;
   const { blockCreatorAccount } = useProfileSettings();
 
-  const [phase, setPhase] = useState<'outgoing' | 'active'>(initialPhase);
-  const [elapsedSeconds, setElapsedSeconds] = useState(
-    initialPhase === 'active' ? 252 : 0,
+  const [phase, setPhase] = useState<'outgoing' | 'active'>('outgoing');
+  const [callStatus, setCallStatus] = useState(
+    callId ? 'Connecting…' : 'Starting call…',
   );
-  const [coinsSpent, setCoinsSpent] = useState(
-    initialPhase === 'active' ? creator.rates.voiceCoinsPerMin * 4 : 0,
-  );
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [muted, setMuted] = useState(false);
   const [audioRoute, setAudioRoute] = useState<AudioRoute>('earpiece');
   const [reconnecting, setReconnecting] = useState(false);
   const [audioSheetOpen, setAudioSheetOpen] = useState(false);
-  const [rechargeOpen, setRechargeOpen] = useState(false);
   const [safetyOpen, setSafetyOpen] = useState(false);
   const [reportSheetOpen, setReportSheetOpen] = useState(false);
   const [reportDefaultCat, setReportDefaultCat] = useState<
     'Inappropriate behaviour' | 'Harassment or abusive language'
   >('Inappropriate behaviour');
   const [blockOpen, setBlockOpen] = useState(false);
+  const engineRef = useRef<IRtcEngine | null>(null);
+  const remoteJoinedAt = useRef<number | undefined>(undefined);
 
-  const rate = creator.rates.voiceCoinsPerMin;
-  const remainingMinutes = Math.max(0, Math.floor(balance / Math.max(1, rate)));
-  const lowBalance =
-    phase === 'active' && !reconnecting && remainingMinutes <= 1;
+  const showSummary = useCallback(
+    (duration: string) => {
+      if (callId) {
+        Alert.alert('Voice call ended', `Duration: ${duration}`);
+        navigation.goBack();
+        return;
+      }
+      navigation.replace('CallOutcome', {
+        outcome: 'summary',
+        creatorId: creatorId ?? '',
+        peerName,
+        creator: routeCreator,
+        durationLabel: duration,
+      });
+    },
+    [callId, creatorId, navigation, peerName, routeCreator],
+  );
 
   useEffect(() => {
-    if (phase !== 'active' || reconnecting) return;
+    let current = true;
+    let id = callId;
+    let engine: IRtcEngine | undefined;
+    let handlers: IRtcEngineEventHandler | undefined;
+    let connectionDeadline: number | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const timer = setInterval(() => {
-      setElapsedSeconds(prev => {
-        const next = prev + 1;
-        if (next % 60 === 0) {
-          const charged = spendCoins(rate);
-          if (charged) {
-            setCoinsSpent(c => c + rate);
+    function closeWithError(error: unknown) {
+      if (!current) return;
+      Alert.alert(
+        'Voice call unavailable',
+        error instanceof Error ? error.message : 'Please try again.',
+      );
+      navigation.goBack();
+    }
+
+    async function join(idToJoin: string) {
+      const [agora, credentials] = await Promise.all([
+        import('react-native-agora'),
+        voiceCallService.getToken(idToJoin),
+      ]);
+      if (!current) return;
+      const rtc = agora.createAgoraRtcEngine();
+      engine = rtc;
+      engineRef.current = rtc;
+      if (
+        rtc.initialize({
+          appId: credentials.appId,
+          channelProfile: agora.ChannelProfileType.ChannelProfileCommunication,
+        }) !== 0
+      )
+        throw new Error('Could not initialize voice audio.');
+      handlers = {
+        onUserJoined: () => {
+          if (!current) return;
+          remoteJoinedAt.current ??= Date.now();
+          setPhase('active');
+          setReconnecting(false);
+        },
+        onUserOffline: () => {
+          if (current) setReconnecting(true);
+        },
+        onConnectionStateChanged: (_connection, state) => {
+          if (!current) return;
+          if (state === agora.ConnectionStateType.ConnectionStateFailed) {
+            closeWithError(new Error('The audio connection was lost.'));
+          } else if (
+            state === agora.ConnectionStateType.ConnectionStateReconnecting
+          ) {
+            setReconnecting(true);
+          } else if (
+            state === agora.ConnectionStateType.ConnectionStateConnected
+          ) {
+            setReconnecting(false);
+          }
+        },
+        onTokenPrivilegeWillExpire: () => {
+          void voiceCallService
+            .getToken(idToJoin)
+            .then(({ token }) => {
+              if (current && rtc.renewToken(token) !== 0)
+                throw new Error('Could not renew the audio connection.');
+            })
+            .catch(closeWithError);
+        },
+      };
+      rtc.registerEventHandler(handlers);
+      rtc.enableAudio();
+      rtc.disableVideo();
+      rtc.setDefaultAudioRouteToSpeakerphone(false);
+      const result = rtc.joinChannel(
+        credentials.token,
+        credentials.channel,
+        credentials.uid,
+        {
+          publishMicrophoneTrack: true,
+          autoSubscribeAudio: true,
+        },
+      );
+      if (result !== 0) throw new Error('Could not join the voice call.');
+    }
+
+    async function poll() {
+      if (!id || !current) return;
+      try {
+        const { call } = await voiceCallService.getCall(id);
+        if (!current) return;
+        if (
+          call.status === 'DECLINED' ||
+          call.status === 'ENDED' ||
+          Date.parse(call.expiresAt) <= Date.now()
+        ) {
+          if (remoteJoinedAt.current !== undefined) {
+            showSummary(
+              formatDuration(
+                Math.floor((Date.now() - remoteJoinedAt.current) / 1000),
+              ),
+            );
           } else {
-            navigation.replace('CallOutcome', {
-              outcome: 'insufficient_balance',
-              creatorId: creator.id,
-              peerName: creator.fullName,
-              creator,
-              durationLabel: formatDuration(next),
-              coinsSpent,
-            });
+            Alert.alert(
+              call.status === 'DECLINED' ? 'Call declined' : 'Call ended',
+            );
+            navigation.goBack();
+          }
+          return;
+        }
+        if (call.status === 'ACCEPTED' && !engine) {
+          setCallStatus('Connecting…');
+          connectionDeadline = Date.now() + 35_000;
+          try {
+            await join(id);
+          } catch (error) {
+            closeWithError(error);
+            return;
           }
         }
-        return next;
-      });
-    }, 1000);
+      } catch {
+        // Keep the media connection up through a temporary signaling failure.
+      }
+      if (!current) return;
+      if (
+        connectionDeadline &&
+        !remoteJoinedAt.current &&
+        Date.now() >= connectionDeadline
+      ) {
+        closeWithError(new Error('The other participant could not connect.'));
+        return;
+      }
+      timer = setTimeout(() => void poll(), 2_000);
+    }
 
+    async function start() {
+      try {
+        if (!id) {
+          if (!creatorId)
+            throw new Error('A creator is required to start this call.');
+          const { call } = await voiceCallService.invite(creatorId);
+          id = call.id;
+          if (!current) {
+            void voiceCallService.updateCall(id, 'end').catch(() => {});
+            return;
+          }
+          setCallStatus('Calling…');
+        }
+        void poll();
+      } catch (error) {
+        closeWithError(error);
+      }
+    }
+
+    void start();
+    return () => {
+      current = false;
+      clearTimeout(timer);
+      if (engine) {
+        if (handlers) engine.unregisterEventHandler(handlers);
+        engine.leaveChannel();
+        engine.release();
+      }
+      engineRef.current = null;
+      if (id) void voiceCallService.updateCall(id, 'end').catch(() => {});
+    };
+  }, [callId, creatorId, navigation, showSummary]);
+
+  useEffect(() => {
+    if (phase !== 'active') return;
+    const timer = setInterval(() => {
+      if (remoteJoinedAt.current !== undefined)
+        setElapsedSeconds(
+          Math.floor((Date.now() - remoteJoinedAt.current) / 1000),
+        );
+    }, 1_000);
     return () => clearInterval(timer);
-  }, [coinsSpent, creator, navigation, phase, rate, reconnecting, spendCoins]);
+  }, [phase]);
 
-  const handleSimulateConnect = () => {
-    if (creator.status === 'on_call') {
-      navigation.replace('CallOutcome', {
-        outcome: 'busy',
-        creatorId: creator.id,
-        peerName: creator.fullName,
-        creator,
-      });
+  function toggleMute() {
+    if (engineRef.current?.muteLocalAudioStream(!muted) === 0) setMuted(!muted);
+  }
+
+  function changeAudioRoute(next: AudioRoute) {
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (Platform.OS === 'android') {
+      engine.setRouteInCommunicationMode(
+        { earpiece: 1, speaker: 3, bluetooth: 5 }[next],
+      );
+    } else if (engine.setEnableSpeakerphone(next === 'speaker') !== 0) {
       return;
     }
-    setPhase('active');
-  };
+    setAudioRoute(next);
+  }
 
-  const handleCancelOutgoing = () => {
-    navigation.replace('CallOutcome', {
-      outcome: 'unanswered',
-      creatorId: creator.id,
-      peerName: creator.fullName,
-      creator,
-    });
-  };
+  const handleCancelOutgoing = () => navigation.goBack();
 
-  const handleEndActive = () => {
-    navigation.replace('CallOutcome', {
-      outcome: 'summary',
-      creatorId: creator.id,
-      peerName: creator.fullName,
-      creator,
-      durationLabel: formatDuration(elapsedSeconds),
-      coinsSpent,
-    });
-  };
+  function handleEndActive() {
+    showSummary(formatDuration(elapsedSeconds));
+  }
 
   if (phase === 'outgoing') {
     return (
@@ -129,35 +299,12 @@ export function VoiceCallScreen({ navigation, route }: Props) {
         edges={['top', 'bottom', 'left', 'right']}
         style={styles.outgoingScreen}
       >
-        <View style={styles.outgoingTopRow}>
-          <View style={styles.ratePill}>
-            <MaterialIcons
-              name="monetization-on"
-              size={16}
-              color={colors.primaryDark}
-            />
-            <Text style={[typography.labelSm, styles.ratePillText]}>
-              {rate} coins/min
-            </Text>
-          </View>
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={handleSimulateConnect}
-            style={styles.simPill}
-          >
-            <Text style={[typography.labelSm, styles.simPillText]}>
-              Simulate connect
-            </Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.center}>
+        <View style={[styles.center, styles.outgoingCenter]}>
           <View style={styles.ringOuter}>
             <View style={styles.ringMiddle}>
               <View style={styles.ringInner}>
                 <Image
-                  source={{ uri: creator.photos[0] }}
+                  source={avatar ? { uri: avatar } : undefined}
                   style={styles.outgoingAvatar}
                   resizeMode="cover"
                 />
@@ -168,12 +315,12 @@ export function VoiceCallScreen({ navigation, route }: Props) {
           <View style={styles.identity}>
             <View style={styles.nameRow}>
               <Text style={[typography.headlineLg, styles.name]}>
-                {creator.fullName}
+                {peerName}
               </Text>
-              {creator.isVerified ? <VerifiedBadge size={22} /> : null}
+              {verified ? <VerifiedBadge size={22} /> : null}
             </View>
             <Text style={[typography.bodyLg, styles.callingText]}>
-              Calling...
+              {callStatus}
             </Text>
           </View>
         </View>
@@ -205,57 +352,7 @@ export function VoiceCallScreen({ navigation, route }: Props) {
     >
       <View style={styles.activeTopGroup}>
         <View style={styles.activeTopRow}>
-          <View style={styles.walletGroup}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${balance} coins, tap to top up`}
-              onPress={() => setRechargeOpen(true)}
-              style={({ pressed }) => [
-                styles.walletPill,
-                pressed && styles.walletPillPressed,
-              ]}
-            >
-              <MaterialIcons
-                name="monetization-on"
-                size={16}
-                color={colors.primaryDark}
-              />
-              <Text style={[typography.labelMd, styles.walletText]}>
-                {balance}
-              </Text>
-              <MaterialIcons
-                name="add-circle"
-                size={16}
-                color={colors.onPrimaryLight}
-              />
-            </Pressable>
-
-            {reconnecting ? (
-              <View style={styles.pausedPill}>
-                <Text style={[typography.labelSm, styles.pausedText]}>
-                  Billing paused
-                </Text>
-              </View>
-            ) : (
-              <Text style={[typography.bodySm, styles.minsLeftText]}>
-                {remainingMinutes} min left
-              </Text>
-            )}
-          </View>
-
           <View style={styles.topRightActions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Toggle reconnecting state"
-              onPress={() => setReconnecting(prev => !prev)}
-              style={styles.iconCircle}
-            >
-              <MaterialIcons
-                name={reconnecting ? 'wifi' : 'wifi-off'}
-                size={18}
-                color={colors.onSurfaceVariant}
-              />
-            </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Report or safety options"
@@ -275,31 +372,8 @@ export function VoiceCallScreen({ navigation, route }: Props) {
               color={colors.onSurfaceVariant}
             />
             <Text style={[typography.bodySm, styles.reconnectText]}>
-              Unstable internet connection. Coin billing is paused while we
-              reconnect.
+              Trying to restore the audio connection.
             </Text>
-          </View>
-        ) : lowBalance ? (
-          <View style={styles.lowBalanceBanner}>
-            <View style={styles.lowBalanceLeft}>
-              <MaterialIcons
-                name="schedule"
-                size={20}
-                color={colors.onPrimaryLight}
-              />
-              <Text style={[typography.bodySm, styles.lowBalanceText]}>
-                Only {Math.max(1, remainingMinutes)} minute of talk time
-                remaining.
-              </Text>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Top Up"
-              onPress={() => setRechargeOpen(true)}
-              style={styles.topUpBtn}
-            >
-              <Text style={[typography.labelSm, styles.topUpText]}>Top Up</Text>
-            </Pressable>
           </View>
         ) : null}
       </View>
@@ -308,7 +382,7 @@ export function VoiceCallScreen({ navigation, route }: Props) {
         {reconnecting ? (
           <View style={styles.reconnectRing}>
             <Image
-              source={{ uri: creator.photos[0] }}
+              source={avatar ? { uri: avatar } : undefined}
               style={styles.activeAvatar}
               resizeMode="cover"
             />
@@ -322,7 +396,7 @@ export function VoiceCallScreen({ navigation, route }: Props) {
         ) : (
           <View style={styles.avatarWrap}>
             <Image
-              source={{ uri: creator.photos[0] }}
+              source={avatar ? { uri: avatar } : undefined}
               style={styles.activeAvatar}
               resizeMode="cover"
             />
@@ -332,10 +406,8 @@ export function VoiceCallScreen({ navigation, route }: Props) {
 
         <View style={styles.identity}>
           <View style={styles.nameRow}>
-            <Text style={[typography.headlineLg, styles.name]}>
-              {creator.fullName}
-            </Text>
-            {creator.isVerified ? <VerifiedBadge size={22} /> : null}
+            <Text style={[typography.headlineLg, styles.name]}>{peerName}</Text>
+            {verified ? <VerifiedBadge size={22} /> : null}
           </View>
 
           {reconnecting ? (
@@ -380,7 +452,7 @@ export function VoiceCallScreen({ navigation, route }: Props) {
               accessibilityLabel={
                 muted ? 'Unmute microphone' : 'Mute microphone'
               }
-              onPress={() => setMuted(prev => !prev)}
+              onPress={toggleMute}
               style={[
                 styles.controlCircle,
                 muted ? styles.controlActive : styles.controlIdle,
@@ -401,8 +473,8 @@ export function VoiceCallScreen({ navigation, route }: Props) {
               accessibilityState={{ selected: audioRoute === 'speaker' }}
               accessibilityLabel="Speaker audio output"
               onPress={() =>
-                setAudioRoute(prev =>
-                  prev === 'speaker' ? 'earpiece' : 'speaker',
+                changeAudioRoute(
+                  audioRoute === 'speaker' ? 'earpiece' : 'speaker',
                 )
               }
               style={[
@@ -472,25 +544,14 @@ export function VoiceCallScreen({ navigation, route }: Props) {
       <AudioOutputSheet
         visible={audioSheetOpen}
         selected={audioRoute}
-        onSelect={setAudioRoute}
+        onSelect={changeAudioRoute}
         onDone={() => setAudioSheetOpen(false)}
-      />
-
-      <QuickRechargeSheet
-        visible={rechargeOpen}
-        balance={balance}
-        ratePerMin={rate}
-        onViewAllPackages={() => {
-          setRechargeOpen(false);
-          navigation.navigate('BuyCoins', { returnOrigin: 'call' });
-        }}
-        onClose={() => setRechargeOpen(false)}
       />
 
       <VideoSafetyOptionsSheet
         visible={safetyOpen}
-        creatorName={creator.fullName}
-        creatorAvatarUri={creator.photos[0]}
+        creatorName={peerName}
+        creatorAvatarUri={avatar}
         callSubtitle={`Voice call · ${formatDuration(elapsedSeconds)}`}
         onReportBehaviour={() => {
           setSafetyOpen(false);
@@ -515,15 +576,15 @@ export function VoiceCallScreen({ navigation, route }: Props) {
 
       <ReportCreatorSheet
         visible={reportSheetOpen}
-        creatorName={creator.fullName}
-        creatorAvatarUri={creator.photos[0]}
+        creatorName={peerName}
+        creatorAvatarUri={avatar}
         initialCategory={reportDefaultCat}
         onContinue={category => {
           setReportSheetOpen(false);
           navigation.replace('ReportDetails', {
-            creatorId: creator.id,
-            creatorName: creator.fullName,
-            creatorAvatarUri: creator.photos[0],
+            creatorId: peer.id,
+            creatorName: peerName,
+            creatorAvatarUri: avatar,
             category,
             relatedSession: `Voice call · ${formatDuration(elapsedSeconds)}`,
           });
@@ -533,11 +594,11 @@ export function VoiceCallScreen({ navigation, route }: Props) {
 
       <BlockConfirmationSheet
         visible={blockOpen}
-        creatorName={creator.fullName}
-        creatorAvatarUri={creator.photos[0]}
+        creatorName={peerName}
+        creatorAvatarUri={avatar}
         onConfirmBlock={() => {
           setBlockOpen(false);
-          blockCreatorAccount(creator);
+          blockCreatorAccount(peer);
           navigation.popToTop();
         }}
         onCancel={() => setBlockOpen(false)}
@@ -554,35 +615,7 @@ const styles = StyleSheet.create({
     paddingTop: space.lg,
     paddingBottom: 48,
   },
-  outgoingTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  ratePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceCard,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  ratePillText: {
-    color: colors.onSurface,
-    fontVariant: ['tabular-nums'],
-  },
-  simPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primaryLight,
-  },
-  simPillText: {
-    color: colors.onPrimaryLight,
-  },
+  outgoingCenter: { flex: 1, justifyContent: 'center' },
   center: {
     alignItems: 'center',
     gap: space.lg,
@@ -670,42 +703,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: space.sm,
   },
-  walletGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  walletPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primaryLight,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  walletPillPressed: {
-    backgroundColor: colors.primary,
-  },
-  walletText: {
-    color: colors.onPrimaryLight,
-    fontVariant: ['tabular-nums'],
-  },
-  minsLeftText: {
-    color: colors.onSurfaceVariant,
-    fontVariant: ['tabular-nums'],
-  },
-  pausedPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primaryLight,
-  },
-  pausedText: {
-    color: colors.onPrimaryLight,
-  },
   topRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -735,37 +732,6 @@ const styles = StyleSheet.create({
   reconnectText: {
     flex: 1,
     color: colors.onSurfaceVariant,
-  },
-  lowBalanceBanner: {
-    borderRadius: radii.xl,
-    backgroundColor: colors.primaryLight,
-    borderWidth: 1,
-    borderColor: colors.primaryDark,
-    paddingHorizontal: space.md,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  lowBalanceLeft: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  lowBalanceText: {
-    flex: 1,
-    color: colors.onPrimaryLight,
-  },
-  topUpBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primary,
-  },
-  topUpText: {
-    color: colors.onPrimary,
   },
   avatarWrap: {
     position: 'relative',

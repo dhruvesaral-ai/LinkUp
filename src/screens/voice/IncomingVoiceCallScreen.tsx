@@ -1,23 +1,107 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  Image,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
-import { VerifiedBadge } from '../../components/VerifiedBadge';
-import { findMockCreator } from '../../data/mockCreators';
+import { PERMISSIONS, request, RESULTS } from 'react-native-permissions';
+import { voiceCallService } from '../../services/voice-call.service';
 import type { RootStackParamList } from '../../navigation/types';
 import { colors, radii, space, typography } from '../../theme/tokens';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'IncomingVoiceCall'>;
 
 export function IncomingVoiceCallScreen({ navigation, route }: Props) {
-  const { creatorId, peerName, creator: routeCreator } = route.params;
-  const creator = routeCreator ?? findMockCreator(creatorId, peerName);
+  const { callId, callerId, peerName, peerAvatar, expiresAt } = route.params;
+  const [busy, setBusy] = useState(false);
+  const actionPending = useRef(false);
+
+  useEffect(() => {
+    let current = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function checkCall() {
+      try {
+        if (actionPending.current) return;
+        const { call } = await voiceCallService.getCall(callId);
+        if (
+          current &&
+          !actionPending.current &&
+          (call.status !== 'RINGING' || Date.parse(expiresAt) <= Date.now())
+        ) {
+          navigation.goBack();
+          return;
+        }
+      } catch {
+        if (
+          current &&
+          !actionPending.current &&
+          Date.parse(expiresAt) <= Date.now()
+        ) {
+          navigation.goBack();
+          return;
+        }
+      } finally {
+        if (current) timer = setTimeout(() => void checkCall(), 2_000);
+      }
+    }
+    void checkCall();
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [callId, expiresAt, navigation]);
+
+  async function respond(action: 'accept' | 'decline') {
+    if (actionPending.current) return;
+    actionPending.current = true;
+    setBusy(true);
+    try {
+      if (action === 'accept') {
+        const result = await request(
+          Platform.OS === 'ios'
+            ? PERMISSIONS.IOS.MICROPHONE
+            : PERMISSIONS.ANDROID.RECORD_AUDIO,
+        );
+        if (result !== RESULTS.GRANTED) {
+          Alert.alert(
+            'Microphone access needed',
+            'Allow microphone access to answer this call.',
+          );
+          return;
+        }
+      }
+      await voiceCallService.updateCall(callId, action);
+      if (action === 'decline') navigation.goBack();
+      else
+        navigation.replace('VoiceCall', {
+          callId,
+          peerName,
+          peerAvatar,
+          creatorId: callerId,
+        });
+    } catch (error) {
+      Alert.alert(
+        'Could not update call',
+        error instanceof Error ? error.message : 'Try again.',
+      );
+    } finally {
+      actionPending.current = false;
+      setBusy(false);
+    }
+  }
 
   return (
     <ScreenSafeArea
       edges={['top', 'bottom', 'left', 'right']}
-      style={styles.screen}>
+      style={styles.screen}
+    >
       <View style={styles.topRow}>
         <View style={styles.statusPill}>
           <MaterialIcons name="call" size={18} color={colors.onPrimaryLight} />
@@ -29,30 +113,24 @@ export function IncomingVoiceCallScreen({ navigation, route }: Props) {
 
       <View style={styles.center}>
         <View style={styles.ringWrap}>
-          <Image
-            source={{ uri: creator.photos[0] }}
-            style={styles.avatar}
-            resizeMode="cover"
-          />
+          {peerAvatar ? (
+            <Image
+              source={{ uri: peerAvatar }}
+              style={styles.avatar}
+              resizeMode="cover"
+            />
+          ) : (
+            <MaterialIcons
+              name="person"
+              size={80}
+              color={colors.onSurfaceVariant}
+            />
+          )}
         </View>
 
         <View style={styles.identity}>
           <View style={styles.nameRow}>
-            <Text style={[typography.headlineLg, styles.name]}>
-              {creator.fullName}
-            </Text>
-            {creator.isVerified ? <VerifiedBadge size={22} /> : null}
-          </View>
-
-          <View style={styles.ratePill}>
-            <MaterialIcons
-              name="monetization-on"
-              size={16}
-              color={colors.primaryDark}
-            />
-            <Text style={[typography.labelMd, styles.rateText]}>
-              {creator.rates.voiceCoinsPerMin} coins/min · Charged when accepted
-            </Text>
+            <Text style={[typography.headlineLg, styles.name]}>{peerName}</Text>
           </View>
         </View>
       </View>
@@ -62,12 +140,14 @@ export function IncomingVoiceCallScreen({ navigation, route }: Props) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Decline voice call"
-            onPress={() => navigation.goBack()}
+            disabled={busy}
+            onPress={() => void respond('decline')}
             style={({ pressed }) => [
               styles.circleBtn,
               styles.declineBtn,
               pressed && styles.btnPressed,
-            ]}>
+            ]}
+          >
             <MaterialIcons name="call-end" size={28} color={colors.onError} />
           </Pressable>
           <Text style={[typography.labelMd, styles.declineLabel]}>Decline</Text>
@@ -77,20 +157,14 @@ export function IncomingVoiceCallScreen({ navigation, route }: Props) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Accept voice call"
-            onPress={() =>
-              navigation.replace('VoiceCall', {
-                callId: `call-${creator.id}`,
-                peerName: creator.fullName,
-                creatorId: creator.id,
-                creator,
-                initialPhase: 'active',
-              })
-            }
+            disabled={busy}
+            onPress={() => void respond('accept')}
             style={({ pressed }) => [
               styles.circleBtn,
               styles.acceptBtn,
               pressed && styles.btnPressed,
-            ]}>
+            ]}
+          >
             <MaterialIcons name="call" size={28} color={colors.onSuccess} />
           </Pressable>
           <Text style={[typography.labelMd, styles.acceptLabel]}>Accept</Text>
