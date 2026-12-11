@@ -86,7 +86,12 @@ export function FavouriteCreatorsScreen({ navigation }: Props) {
 
   const openChat = (creator: DiscoverCreator) => {
     if (liveById.has(creator.id)) {
-      navigation.navigate('CreatorChat', { creatorId: creator.id, displayName: creator.fullName });
+      navigation.navigate('ChatThread', {
+        peerId: creator.id,
+        peerName: creator.fullName,
+        peerAvatarUri: liveById.get(creator.id)?.avatarUrl ?? undefined,
+        peerIsCreator: true,
+      });
       return;
     }
     navigation.navigate('ChatThread', {

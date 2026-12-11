@@ -102,11 +102,39 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       };
     },
   );
+  for (const debit of testWallet?.chatDebits ?? []) {
+    const date = new Date(debit.createdAt);
+    transactions.push({
+      id: debit.id,
+      category: 'chats',
+      title: 'Chat message',
+      dateGroup:
+        date.toDateString() === new Date().toDateString() ? 'Today' : 'Earlier',
+      timeLabel: date.toLocaleString(),
+      subtitle: 'Message sent',
+      coinsDelta: -debit.chargedCoins,
+      status: 'Completed',
+      serviceLabel: 'Chat',
+    });
+  }
+  const transactionTimes = new Map([
+    ...(testWallet?.purchases ?? []).map(
+      item => [item.id, Date.parse(item.creditedAt)] as const,
+    ),
+    ...(testWallet?.chatDebits ?? []).map(
+      item => [item.id, Date.parse(item.createdAt)] as const,
+    ),
+  ]);
+  transactions.sort(
+    (left, right) =>
+      (transactionTimes.get(right.id) ?? 0) -
+      (transactionTimes.get(left.id) ?? 0),
+  );
 
   return (
     <WalletContext.Provider
       value={{
-        balance: 0,
+        balance: testWallet?.balance ?? 0,
         testWallet,
         transactions,
         refresh,

@@ -8,10 +8,12 @@ export type TestPurchase = {
 };
 
 export type TestWallet = {
+  balance: number;
   testBalance: number;
   testCheckoutEnabled: boolean;
   purchases: Array<TestPurchase & { amountPaise: number; creditedAt: string }>;
   pending: TestPurchase[];
+  chatDebits?: { id: string; chargedCoins: number; createdAt: string }[];
 };
 
 type CheckoutOrder = {

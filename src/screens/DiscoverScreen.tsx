@@ -148,9 +148,13 @@ export function DiscoverScreen() {
               })
             }
             onChat={() =>
-              navigation.navigate('CreatorChat', {
-                creatorId: creator.id,
-                displayName: creator.displayName ?? 'Creator',
+              navigation.navigate('ChatThread', {
+                peerId: creator.id,
+                peerName: creator.displayName ?? 'Creator',
+                peerAvatarUri: creator.avatarUrl ?? undefined,
+                peerVerified: creator.isVerified,
+                peerStatus: creator.isOnline ? 'online' : 'offline',
+                peerIsCreator: true,
               })
             }
           />

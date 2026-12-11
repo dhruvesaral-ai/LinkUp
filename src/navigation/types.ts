@@ -14,7 +14,6 @@ export type CallMediaMode = 'voice' | 'video';
 export type RootStackParamList = {
   Onboarding: undefined;
   Main: undefined;
-  CreatorChat: { creatorId: string; displayName: string };
   CreatorProfile: {
     creatorId: string;
     creator?: DiscoverCreator;
@@ -22,7 +21,7 @@ export type RootStackParamList = {
   };
   ChatSearch: undefined;
   ChatThread: {
-    chatId: string;
+    chatId?: string;
     peerId: string;
     peerName: string;
     peerAvatarUri?: string;

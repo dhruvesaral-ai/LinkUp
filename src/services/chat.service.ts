@@ -9,6 +9,7 @@ export type Message = {
   senderId: string;
   clientMessageId: string;
   text: string;
+  chargedCoins: number;
   sequence: number;
   createdAt: string;
 };
@@ -21,15 +22,15 @@ type Conversation = {
   updatedAt: string;
 };
 
-type ConversationPreview = Conversation & {
+export type ConversationPreview = Conversation & {
   peer: Pick<Person, 'id' | 'displayName' | 'avatarUrl'>;
   lastMessage: Message | null;
 };
 
-type ChatAccess = {
+export type ChatAccess = {
   canSend: boolean;
-  freeMessagesRemaining: number;
-  passExpiresAt: string | null;
+  priceCoins: number | null;
+  balance: number;
 };
 
 export function createClientMessageId() {
@@ -40,8 +41,11 @@ export function createClientMessageId() {
 }
 
 export class ChatService {
-  listConversations(before?: string) {
-    const query = before ? `?before=${encodeURIComponent(before)}` : '';
+  listConversations(before?: string, search?: string) {
+    const params = new URLSearchParams();
+    if (before) params.set('before', before);
+    if (search) params.set('q', search);
+    const query = params.toString() ? `?${params.toString()}` : '';
     return authService.http.get<{
       conversations: ConversationPreview[];
       nextCursor: string | null;
@@ -74,12 +78,13 @@ export class ChatService {
     }>(`/api/chats/${encodeURIComponent(id)}/messages${query}`);
   }
 
-  sendMessage(id: string, clientMessageId: string, text: string) {
+  sendMessage(id: string, clientMessageId: string, text: string, priceCoins: number) {
     return authService.http.post<{ message: Message; access: ChatAccess }>(
       `/api/chats/${encodeURIComponent(id)}/messages`,
       {
         clientMessageId,
         text,
+        priceCoins,
       },
     );
   }

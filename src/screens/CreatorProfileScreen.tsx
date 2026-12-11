@@ -117,9 +117,13 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
 
   const openChat = () => {
     if (live) {
-      navigation.navigate('CreatorChat', {
-        creatorId: live.id,
-        displayName: creator.fullName,
+      navigation.navigate('ChatThread', {
+        peerId: live.id,
+        peerName: creator.fullName,
+        peerAvatarUri: live.avatarUrl ?? undefined,
+        peerVerified: live.isVerified,
+        peerStatus: creator.status,
+        peerIsCreator: true,
       });
       return;
     }
