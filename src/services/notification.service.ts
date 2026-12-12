@@ -25,11 +25,16 @@ export type ForegroundBanner = {
   id: string;
   title: string;
   body: string;
-  variant?: BannerVariant;
+
   avatarUri?: string;
   actionLabel?: string;
-  target: RootStackParamList['ChatThread'];
-};
+} & (
+  | { variant: 'incoming_call'; call: RootStackParamList['IncomingVoiceCall'] }
+  | {
+      variant?: Exclude<BannerVariant, 'incoming_call'>;
+      target: RootStackParamList['ChatThread'];
+    }
+);
 
 function parseChatTarget(
   message: RemoteMessage | null,
@@ -46,7 +51,9 @@ function parseChatTarget(
       ? data.peerName
       : 'Vibelo user';
   const creatorId =
-    typeof data.creatorId === 'string' && data.creatorId ? data.creatorId : undefined;
+    typeof data.creatorId === 'string' && data.creatorId
+      ? data.creatorId
+      : undefined;
 
   return {
     chatId,
@@ -89,7 +96,11 @@ class NotificationService {
   async register() {
     this.wireLifecycle();
     try {
-      const { status } = await requestNotifications(['alert', 'sound', 'badge']);
+      const { status } = await requestNotifications([
+        'alert',
+        'sound',
+        'badge',
+      ]);
       if (status !== RESULTS.GRANTED && status !== RESULTS.LIMITED) return;
 
       const messaging = getMessaging();
@@ -107,7 +118,8 @@ class NotificationService {
     const token = this.syncedToken;
     this.syncedToken = null;
     try {
-      const resolved = token ?? (await getToken(getMessaging()).catch(() => ''));
+      const resolved =
+        token ?? (await getToken(getMessaging()).catch(() => ''));
       if (!resolved) return;
       await authService.http.delete<void>('/api/me/push-tokens', {
         token: resolved,
@@ -153,7 +165,9 @@ class NotificationService {
     }
     if (!this.initialHandled) {
       this.initialHandled = true;
-      void getInitialNotification(messaging).then(handleOpen).catch(() => {});
+      void getInitialNotification(messaging)
+        .then(handleOpen)
+        .catch(() => {});
     }
 
     return onNotificationOpenedApp(messaging, handleOpen);

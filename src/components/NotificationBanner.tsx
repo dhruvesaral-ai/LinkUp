@@ -35,7 +35,12 @@ export function NotificationBanner({ banner, onPress, onDismiss }: Props) {
 
   useEffect(() => {
     if (!banner) return;
-    const timer = setTimeout(onDismiss, 4500);
+    const timer = setTimeout(
+      onDismiss,
+      banner.variant === 'incoming_call'
+        ? Math.max(0, Date.parse(banner.call.expiresAt) - Date.now())
+        : 4500,
+    );
     return () => clearTimeout(timer);
   }, [banner, onDismiss]);
 
@@ -49,7 +54,8 @@ export function NotificationBanner({ banner, onPress, onDismiss }: Props) {
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.wrapper, { top: insets.top + space.sm }]}>
+      style={[styles.wrapper, { top: insets.top + space.sm }]}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${banner.title}: ${banner.body}`}
@@ -59,7 +65,8 @@ export function NotificationBanner({ banner, onPress, onDismiss }: Props) {
           isIncoming && styles.cardIncoming,
           isRestored && styles.cardMuted,
           pressed && styles.cardPressed,
-        ]}>
+        ]}
+      >
         <View style={styles.left}>
           {banner.avatarUri ? (
             <View style={styles.avatarWrap}>
@@ -76,16 +83,23 @@ export function NotificationBanner({ banner, onPress, onDismiss }: Props) {
             <View
               style={[
                 styles.iconCircle,
-                variant === 'coins_credited' || variant === 'connection_restored'
+                variant === 'coins_credited' ||
+                variant === 'connection_restored'
                   ? styles.iconCircleSuccess
                   : styles.iconCircleHoney,
-              ]}>
+              ]}
+            >
               <MaterialIcons
                 name={
                   variant === 'connection_restored'
                     ? 'wifi'
                     : variant === 'coins_credited'
                     ? 'check-circle'
+                    : isIncoming
+                    ? banner.variant === 'incoming_call' &&
+                      banner.call.mode === 'video'
+                      ? 'videocam'
+                      : 'call'
                     : 'notifications-active'
                 }
                 size={20}
@@ -105,7 +119,8 @@ export function NotificationBanner({ banner, onPress, onDismiss }: Props) {
               style={[
                 typography.labelMd,
                 isIncoming ? styles.titleIncoming : styles.titleDefault,
-              ]}>
+              ]}
+            >
               {banner.title}
             </Text>
             <Text
@@ -113,7 +128,8 @@ export function NotificationBanner({ banner, onPress, onDismiss }: Props) {
               style={[
                 typography.bodySm,
                 isIncoming ? styles.bodyIncoming : styles.bodyDefault,
-              ]}>
+              ]}
+            >
               {banner.body}
             </Text>
           </View>
@@ -129,7 +145,8 @@ export function NotificationBanner({ banner, onPress, onDismiss }: Props) {
                   : variant === 'message'
                   ? styles.actionPillPrimary
                   : styles.actionPillNeutral,
-              ]}>
+              ]}
+            >
               <Text
                 style={[
                   typography.labelSm,
@@ -138,7 +155,8 @@ export function NotificationBanner({ banner, onPress, onDismiss }: Props) {
                     : variant === 'message'
                     ? styles.actionTextPrimary
                     : styles.actionTextNeutral,
-                ]}>
+                ]}
+              >
                 {actionLabel}
               </Text>
             </View>
@@ -149,7 +167,8 @@ export function NotificationBanner({ banner, onPress, onDismiss }: Props) {
             accessibilityLabel="Dismiss notification"
             hitSlop={8}
             onPress={onDismiss}
-            style={styles.closeBtn}>
+            style={styles.closeBtn}
+          >
             <MaterialIcons
               name="close"
               size={16}

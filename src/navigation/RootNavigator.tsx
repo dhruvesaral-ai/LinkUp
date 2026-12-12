@@ -14,6 +14,7 @@ import { NotificationBanner } from '../components/NotificationBanner';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { VibeloLogo } from '../components/VibeloLogo';
 import { MinimizedVideoCallOverlay } from '../components/video/MinimizedVideoCallOverlay';
+import { useCallsNotifications } from '../context/CallsNotificationsContext';
 import { useProfileContext } from '../context/ProfileContext';
 import { CallDetailsScreen } from '../screens/calls/CallDetailsScreen';
 import { SearchCallHistoryScreen } from '../screens/calls/SearchCallHistoryScreen';
@@ -84,6 +85,7 @@ import { RootStackParamList } from './types';
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function RootNavigator() {
+  const { refreshNotifications } = useCallsNotifications();
   const { profile, loading } = useProfileContext();
   const [banner, setBanner] = useState<ForegroundBanner | null>(null);
   const signedInRef = useRef(false);
@@ -95,7 +97,8 @@ export function RootNavigator() {
   useEffect(() => {
     const unsubscribeForeground =
       notificationService.subscribeForegroundMessages(next => {
-        if (signedInRef.current) setBanner(next);
+        if (signedInRef.current)
+          setBanner(prev => (prev?.variant === 'incoming_call' ? prev : next));
       });
     const unsubscribeOpens = notificationService.subscribeNotificationOpens(
       target => {
@@ -166,20 +169,38 @@ export function RootNavigator() {
         openedVoiceCallId.current = undefined;
         const available = calls.filter(
           entry =>
-            entry.id !== lastShown && Date.parse(entry.expiresAt) > Date.now(),
+            (entry.id !== lastShown || entry.id === openedId) &&
+            Date.parse(entry.expiresAt) > Date.now(),
         );
         const call =
           available.find(entry => entry.id === openedId) ?? available[0];
         if (!call) return;
         lastShown = call.id;
-        navigationRef.navigate('IncomingVoiceCall', {
+        const params: RootStackParamList['IncomingVoiceCall'] = {
           mode: call.media === 'VIDEO' ? 'video' : 'voice',
           callId: call.id,
           callerId: call.callerId,
           peerName: call.caller?.displayName ?? 'Vibelo user',
           peerAvatar: call.caller?.avatarUrl ?? undefined,
           expiresAt: call.expiresAt,
-        });
+        };
+        if (openedId === call.id) {
+          setBanner(null);
+          navigationRef.navigate('IncomingVoiceCall', params);
+        } else {
+          setBanner({
+            id: call.id,
+            variant: 'incoming_call',
+            call: params,
+            title: params.peerName,
+            body:
+              params.mode === 'video'
+                ? 'Incoming video call'
+                : 'Incoming voice call',
+            avatarUri: params.peerAvatar,
+            actionLabel: 'View call',
+          });
+        }
       } catch {
         // A temporary connection failure will be retried on the next check.
       } finally {
@@ -191,7 +212,7 @@ export function RootNavigator() {
       }
     }
     const closeSocket = chatService.openSocket(
-      undefined,
+      () => void refreshNotifications(),
       online => {
         connected = online;
         if (online) void checkIncoming();
@@ -218,7 +239,30 @@ export function RootNavigator() {
       unsubscribePush();
       refreshIncomingCalls.current = undefined;
     };
-  }, [isSignedIn]);
+  }, [isSignedIn, refreshNotifications]);
+
+  useEffect(() => {
+    if (banner?.variant !== 'incoming_call') return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      try {
+        const { call } = await voiceCallService.getCall(banner.id);
+        if (active && call.status !== 'RINGING') {
+          setBanner(current => (current === banner ? null : current));
+          return;
+        }
+      } catch {
+        // Expiry still dismisses the invite if connectivity is lost.
+      }
+      if (active) timer = setTimeout(check, 2500);
+    };
+    timer = setTimeout(check, 2500);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [banner]);
 
   if (loading) {
     return (
@@ -242,7 +286,10 @@ export function RootNavigator() {
     <View style={styles.root}>
       <NavigationContainer
         ref={navigationRef}
-        onReady={() => flushPendingNotification(signedInRef.current)}
+        onReady={() => {
+          flushPendingNotification(signedInRef.current);
+          refreshIncomingCalls.current?.();
+        }}
       >
         <Stack.Navigator
           key={profile ? 'signed-in' : 'signed-out'}
@@ -429,7 +476,16 @@ export function RootNavigator() {
         banner={banner}
         onPress={item => {
           setBanner(null);
-          openChatFromNotification(item.target, signedInRef.current);
+          if (item.variant === 'incoming_call') {
+            if (
+              signedInRef.current &&
+              Date.parse(item.call.expiresAt) > Date.now()
+            ) {
+              navigationRef.navigate('IncomingVoiceCall', item.call);
+            }
+          } else {
+            openChatFromNotification(item.target, signedInRef.current);
+          }
         }}
         onDismiss={() => setBanner(null)}
       />

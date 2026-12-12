@@ -3,10 +3,14 @@ import React, {
   useCallback,
   useContext,
   useMemo,
+  useEffect,
   useRef,
   useState,
 } from 'react';
-import { MOCK_CREATORS, type DiscoverCreator } from '../data/mockCreators';
+import { AppState } from 'react-native';
+import { authService } from '../services/auth.service';
+import type { RootStackParamList } from '../navigation/types';
+import type { DiscoverCreator } from '../data/mockCreators';
 import { pricingService, type Plan } from '../services/pricing.service';
 import {
   voiceCallService,
@@ -121,7 +125,7 @@ export type AppNotificationKind =
   | 'platform_announcement';
 
 export type AppNotificationTarget =
-  | { route: 'ChatThread'; creator: DiscoverCreator }
+  | { route: 'ChatThread'; params: RootStackParamList['ChatThread'] }
   | { route: 'CallDetails'; callId: string }
   | { route: 'CreatorProfile'; creator: DiscoverCreator }
   | { route: 'TransactionDetails'; transactionId: string }
@@ -157,46 +161,6 @@ export type NotificationPreferencesState = {
   offersAndPromotions: boolean;
 };
 
-const ananya = MOCK_CREATORS[0];
-const meera = MOCK_CREATORS[2];
-
-const INITIAL_NOTIFICATIONS: AppNotificationItem[] = [
-  {
-    id: 'notif-1',
-    kind: 'new_message',
-    title: 'New message from Ananya',
-    description: '“Hey! Free for a quick voice catch-up?”',
-    timestamp: '10m ago',
-    dateGroup: 'Today',
-    unread: true,
-    avatarUri: ananya.photos[0],
-    target: { route: 'ChatThread', creator: ananya },
-  },
-  {
-    id: 'notif-3',
-    kind: 'creator_online',
-    title: 'Meera Nair is now online',
-    description: 'Available now for chat and video calls.',
-    timestamp: '2h ago',
-    dateGroup: 'Today',
-    unread: true,
-    avatarUri: meera.photos[0],
-    isOnline: true,
-    target: { route: 'CreatorProfile', creator: meera },
-  },
-  {
-    id: 'notif-9',
-    kind: 'platform_announcement',
-    title: 'Vibelo safety & coin guide',
-    description: 'Learn how per-minute call protection works.',
-    timestamp: 'Mon · 9:30 AM',
-    dateGroup: 'Earlier',
-    unread: false,
-    iconName: 'campaign',
-    target: { route: 'HowCoinsWork' },
-  },
-];
-
 const INITIAL_PREFERENCES: NotificationPreferencesState = {
   newMessages: true,
   incomingVoiceCalls: true,
@@ -220,6 +184,9 @@ type CallsNotificationsContextValue = {
   recentCallSearches: string[];
   notifications: AppNotificationItem[];
   unreadCount: number;
+  notificationsError: boolean;
+  notificationsLoading: boolean;
+  refreshNotifications: () => Promise<void>;
   preferences: NotificationPreferencesState;
   reminderCreatorIds: string[];
   removeCallFromHistory: (callId: string) => void;
@@ -242,6 +209,8 @@ export function CallsNotificationsProvider({
   children: React.ReactNode;
 }) {
   const accountId = useProfileContext().account?.id;
+  const activeAccount = useRef(accountId);
+  activeAccount.current = accountId;
   const requestId = useRef(0);
   const [history, setHistory] = useState<{
     accountId: string;
@@ -307,9 +276,67 @@ export function CallsNotificationsProvider({
       }
     }
   }, [accountId]);
-  const [notifications, setNotifications] = useState<AppNotificationItem[]>(
-    INITIAL_NOTIFICATIONS,
+  const [feed, setFeed] = useState<{
+    owner: string;
+    items: AppNotificationItem[];
+  }>();
+  const [feedError, setFeedError] = useState<string>();
+  const feedRequest = useRef(0);
+  const notifications = useMemo(
+    () => (feed?.owner === accountId ? feed?.items ?? [] : []),
+    [feed, accountId],
   );
+  const refreshNotifications = useCallback(async () => {
+    if (!accountId) return;
+    const request = ++feedRequest.current;
+    try {
+      type Row = Omit<AppNotificationItem, 'dateGroup' | 'timestamp'> & {
+        createdAt: string;
+      };
+      const { notifications: rows } = await authService.http.get<{
+        notifications: Row[];
+      }>('/api/me/notifications');
+      if (request !== feedRequest.current) return;
+      const today = new Date();
+      const yesterday = new Date(today);
+      yesterday.setDate(today.getDate() - 1);
+      const items = rows.map((row): AppNotificationItem => {
+        const date = new Date(row.createdAt);
+        const dateGroup =
+          date.toDateString() === today.toDateString()
+            ? 'Today'
+            : date.toDateString() === yesterday.toDateString()
+            ? 'Yesterday'
+            : 'Earlier';
+        return {
+          ...row,
+          dateGroup,
+          timestamp:
+            dateGroup === 'Earlier'
+              ? date.toLocaleString()
+              : date.toLocaleTimeString(undefined, {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                }),
+        };
+      });
+      setFeed({ owner: accountId, items });
+      setFeedError(undefined);
+    } catch {
+      if (request === feedRequest.current) setFeedError(accountId);
+    }
+  }, [accountId]);
+
+  useEffect(() => {
+    void refreshNotifications();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void refreshNotifications();
+    });
+    return () => {
+      feedRequest.current++;
+      subscription.remove();
+    };
+  }, [refreshNotifications]);
   const [preferences, setPreferences] =
     useState<NotificationPreferencesState>(INITIAL_PREFERENCES);
   const [reminderCreatorIds, setReminderCreatorIds] = useState<string[]>([]);
@@ -345,15 +372,37 @@ export function CallsNotificationsProvider({
     [accountId],
   );
 
-  const markNotificationRead = useCallback((id: string) => {
-    setNotifications(prev =>
-      prev.map(item => (item.id === id ? { ...item, unread: false } : item)),
+  const markRead = useCallback(
+    async (ids: string[]) => {
+      if (!ids.length || !accountId) return;
+      try {
+        await authService.http.post('/api/me/notifications/read', { ids });
+        if (activeAccount.current !== accountId) return;
+        setFeed(prev =>
+          prev?.owner === accountId
+            ? {
+                ...prev,
+                items: prev.items.map(item =>
+                  ids.includes(item.id) ? { ...item, unread: false } : item,
+                ),
+              }
+            : prev,
+        );
+        void refreshNotifications();
+      } catch {
+        if (activeAccount.current === accountId) setFeedError(accountId);
+      }
+    },
+    [accountId, refreshNotifications],
+  );
+  const markNotificationRead = (id: string) => {
+    void markRead([id]);
+  };
+  const markAllNotificationsRead = () => {
+    void markRead(
+      notifications.filter(item => item.unread).map(item => item.id),
     );
-  }, []);
-
-  const markAllNotificationsRead = useCallback(() => {
-    setNotifications(prev => prev.map(item => ({ ...item, unread: false })));
-  }, []);
+  };
 
   const togglePreference = useCallback(
     (key: keyof NotificationPreferencesState) => {
@@ -389,6 +438,11 @@ export function CallsNotificationsProvider({
         recentCallSearches,
         notifications,
         unreadCount,
+        notificationsLoading: Boolean(
+          accountId && feed?.owner !== accountId && feedError !== accountId,
+        ),
+        notificationsError: Boolean(accountId && accountId === feedError),
+        refreshNotifications,
         preferences,
         reminderCreatorIds,
         removeCallFromHistory,

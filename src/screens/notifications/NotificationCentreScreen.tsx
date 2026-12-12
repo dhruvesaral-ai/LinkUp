@@ -1,6 +1,9 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React, { useEffect, useMemo, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
+  AppState,
   Image,
   Pressable,
   ScrollView,
@@ -32,13 +35,24 @@ const BUCKET_ORDER: DateBucket[] = ['Today', 'Yesterday', 'Earlier'];
 export function NotificationCentreScreen({ navigation }: Props) {
   const {
     notifications,
+    notificationsError,
+    notificationsLoading,
+    refreshNotifications,
     unreadCount,
     markNotificationRead,
     markAllNotificationsRead,
   } = useCallsNotifications();
 
   const [filter, setFilter] = useState<FilterKey>('all');
-  const [previewEmpty, setPreviewEmpty] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      void refreshNotifications();
+      const timer = setInterval(() => {
+        if (AppState.currentState === 'active') void refreshNotifications();
+      }, 15000);
+      return () => clearInterval(timer);
+    }, [refreshNotifications]),
+  );
   const [osPermStatus, setOsPermStatus] = useState<string>(RESULTS.GRANTED);
   const [deniedSheetOpen, setDeniedSheetOpen] = useState(false);
 
@@ -49,12 +63,11 @@ export function NotificationCentreScreen({ navigation }: Props) {
   }, []);
 
   const visibleNotifications = useMemo(() => {
-    if (previewEmpty) return [];
     if (filter === 'unread') {
       return notifications.filter(item => item.unread);
     }
     return notifications;
-  }, [filter, notifications, previewEmpty]);
+  }, [filter, notifications]);
 
   const grouped = useMemo(
     () =>
@@ -70,16 +83,7 @@ export function NotificationCentreScreen({ navigation }: Props) {
     const t = item.target;
     switch (t.route) {
       case 'ChatThread':
-        navigation.navigate('ChatThread', {
-          chatId: `chat-${t.creator.id}`,
-          peerId: t.creator.id,
-          peerName: t.creator.fullName,
-          peerAvatarUri: t.creator.photos[0],
-          peerVerified: t.creator.isVerified,
-          peerStatus: t.creator.status,
-          creatorId: t.creator.id,
-          peerIsCreator: true,
-        });
+        navigation.navigate('ChatThread', t.params);
         return;
       case 'CallDetails':
         navigation.navigate('CallDetails', { callId: t.callId });
@@ -96,7 +100,9 @@ export function NotificationCentreScreen({ navigation }: Props) {
         });
         return;
       case 'RefundDetails':
-        navigation.navigate('RefundDetails', { transactionId: t.transactionId });
+        navigation.navigate('RefundDetails', {
+          transactionId: t.transactionId,
+        });
         return;
       case 'PaymentSupport':
         navigation.navigate('PaymentSupport', {
@@ -111,7 +117,8 @@ export function NotificationCentreScreen({ navigation }: Props) {
   return (
     <ScreenSafeArea
       edges={['top', 'bottom', 'left', 'right']}
-      style={styles.screen}>
+      style={styles.screen}
+    >
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <IconCircleButton
@@ -125,11 +132,12 @@ export function NotificationCentreScreen({ navigation }: Props) {
         </View>
 
         <View style={styles.headerRight}>
-          {unreadCount > 0 && !previewEmpty ? (
+          {unreadCount > 0 ? (
             <Pressable
               accessibilityRole="button"
               onPress={markAllNotificationsRead}
-              style={styles.markReadBtn}>
+              style={styles.markReadBtn}
+            >
               <Text style={[typography.labelSm, styles.markReadText]}>
                 Mark all read
               </Text>
@@ -144,7 +152,14 @@ export function NotificationCentreScreen({ navigation }: Props) {
         </View>
       </View>
 
-      {grouped.length === 0 ? (
+      {notificationsLoading ? (
+        <ActivityIndicator accessibilityLabel="Loading notifications" />
+      ) : notificationsError ? (
+        <SoftButton
+          label="Couldn’t update notifications. Retry"
+          onPress={refreshNotifications}
+        />
+      ) : notifications.length === 0 ? (
         <View style={styles.emptyWrap}>
           <View style={styles.emptyBellCircle}>
             <MaterialIcons
@@ -168,22 +183,14 @@ export function NotificationCentreScreen({ navigation }: Props) {
               onPress={() => navigation.popToTop()}
             />
           </View>
-          {previewEmpty ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setPreviewEmpty(false)}
-              style={styles.resetEmptyBtn}>
-              <Text style={[typography.labelSm, styles.resetEmptyText]}>
-                Show notifications
-              </Text>
-            </Pressable>
-          ) : null}
         </View>
       ) : (
         <ScrollView
           contentContainerStyle={styles.content}
-          showsVerticalScrollIndicator={false}>
-          {osPermStatus !== RESULTS.GRANTED && osPermStatus !== RESULTS.LIMITED ? (
+          showsVerticalScrollIndicator={false}
+        >
+          {osPermStatus !== RESULTS.GRANTED &&
+          osPermStatus !== RESULTS.LIMITED ? (
             <Pressable
               accessibilityRole="button"
               onPress={() =>
@@ -191,7 +198,8 @@ export function NotificationCentreScreen({ navigation }: Props) {
                   ? setDeniedSheetOpen(true)
                   : navigation.navigate('NotificationPermission')
               }
-              style={styles.permBanner}>
+              style={styles.permBanner}
+            >
               <View style={styles.permBannerLeft}>
                 <MaterialIcons
                   name="notifications-off"
@@ -221,16 +229,11 @@ export function NotificationCentreScreen({ navigation }: Props) {
                 onPress={() => setFilter('unread')}
               />
             </View>
-
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setPreviewEmpty(true)}>
-              <Text style={[typography.labelSm, styles.emptyLink]}>
-                Empty state
-              </Text>
-            </Pressable>
           </View>
 
+          {grouped.length === 0 && (
+            <Text style={styles.emptySupporting}>No unread notifications.</Text>
+          )}
           {grouped.map(group => (
             <View key={group.bucket} style={styles.group}>
               <Text style={[typography.labelMd, styles.groupTitle]}>
@@ -247,7 +250,8 @@ export function NotificationCentreScreen({ navigation }: Props) {
                       styles.card,
                       item.unread ? styles.cardUnread : styles.cardRead,
                       pressed && styles.cardPressed,
-                    ]}>
+                    ]}
+                  >
                     {item.avatarUri ? (
                       <View style={styles.avatarWrap}>
                         <Image
@@ -255,7 +259,9 @@ export function NotificationCentreScreen({ navigation }: Props) {
                           style={styles.avatar}
                           resizeMode="cover"
                         />
-                        {item.isOnline ? <View style={styles.onlineDot} /> : null}
+                        {item.isOnline ? (
+                          <View style={styles.onlineDot} />
+                        ) : null}
                       </View>
                     ) : (
                       <View style={styles.iconCircle}>
@@ -273,10 +279,9 @@ export function NotificationCentreScreen({ navigation }: Props) {
                           numberOfLines={1}
                           style={[
                             typography.labelMd,
-                            item.unread
-                              ? styles.titleUnread
-                              : styles.titleRead,
-                          ]}>
+                            item.unread ? styles.titleUnread : styles.titleRead,
+                          ]}
+                        >
                           {item.title}
                         </Text>
                         {item.unread ? <View style={styles.unreadDot} /> : null}
@@ -286,14 +291,16 @@ export function NotificationCentreScreen({ navigation }: Props) {
                         style={[
                           typography.bodySm,
                           item.unread ? styles.descUnread : styles.descRead,
-                        ]}>
+                        ]}
+                      >
                         {item.description}
                       </Text>
                       <Text
                         style={[
                           typography.labelSm,
                           item.unread ? styles.timeUnread : styles.timeRead,
-                        ]}>
+                        ]}
+                      >
                         {item.timestamp}
                       </Text>
                     </View>
