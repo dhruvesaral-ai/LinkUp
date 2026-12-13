@@ -20,7 +20,6 @@ import { SystemStateView } from '../../components/system/SystemStateView';
 import { VibeloLogo } from '../../components/VibeloLogo';
 import { useOnboarding } from '../../context/OnboardingContext';
 import { useProfileContext } from '../../context/ProfileContext';
-import { MOCK_CREATORS } from '../../data/mockCreators';
 import { onboardingSteps, type OnboardingStackParamList } from '../../navigation/onboardingTypes';
 import { authService } from '../../services/auth.service';
 import { colors, radii, space, typography } from '../../theme/tokens';
@@ -28,10 +27,10 @@ import { colors, radii, space, typography } from '../../theme/tokens';
 type Props = NativeStackScreenProps<OnboardingStackParamList, 'Welcome'>;
 
 const COLLAGE = {
-  topLeft: MOCK_CREATORS[0].photos[0],
-  bottomLeft: MOCK_CREATORS[3].photos[0],
-  topRight: MOCK_CREATORS[1].photos[0],
-  bottomRight: MOCK_CREATORS[2].photos[0],
+  topLeft: require('../../../assets/splash-screen-images/Warm Parkside Portrait.png'),
+  bottomLeft: require('../../../assets/splash-screen-images/Cozy Café Portrait with Latte.png'),
+  topRight: require('../../../assets/splash-screen-images/Relaxed Portrait on a Park Bench.png'),
+  bottomRight: require('../../../assets/splash-screen-images/Warm Smile Over a Cozy Mug.png'),
 };
 
 export function OnboardingWelcomeScreen({ navigation }: Props) {
@@ -111,15 +110,15 @@ export function OnboardingWelcomeScreen({ navigation }: Props) {
           <View style={styles.collageCol}>
             <View style={[styles.photoTile, styles.ratioTall]}>
               <Image
-                source={{ uri: COLLAGE.topLeft }}
+                source={COLLAGE.topLeft}
                 style={styles.photo}
                 resizeMode="cover"
               />
             </View>
             <View style={[styles.photoTile, styles.ratioWide]}>
               <Image
-                source={{ uri: COLLAGE.bottomLeft }}
-                style={styles.photo}
+                source={COLLAGE.bottomLeft}
+                style={styles.topAlignedPhoto}
                 resizeMode="cover"
               />
             </View>
@@ -128,14 +127,14 @@ export function OnboardingWelcomeScreen({ navigation }: Props) {
           <View style={[styles.collageCol, styles.collageColOffset]}>
             <View style={[styles.photoTile, styles.ratioWide]}>
               <Image
-                source={{ uri: COLLAGE.topRight }}
-                style={styles.photo}
+                source={COLLAGE.topRight}
+                style={styles.topAlignedPhoto}
                 resizeMode="cover"
               />
             </View>
             <View style={[styles.photoTile, styles.ratioTall]}>
               <Image
-                source={{ uri: COLLAGE.bottomRight }}
+                source={COLLAGE.bottomRight}
                 style={styles.photo}
                 resizeMode="cover"
               />
@@ -255,6 +254,14 @@ const styles = StyleSheet.create({
   photo: {
     width: '100%',
     height: '100%',
+  },
+  topAlignedPhoto: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: '100%',
+    // A portrait fills a 4:3 tile's width at roughly 146% of its height.
+    height: '146%',
   },
   footer: {
     gap: space.md,
