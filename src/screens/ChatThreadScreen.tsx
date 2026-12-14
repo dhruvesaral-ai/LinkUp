@@ -404,6 +404,7 @@ export function ChatThreadScreen({ route, navigation }: Props) {
     }
     if (!draft.trim()) return;
     if (
+      thread.priceCoins > 0 &&
       !pending.current &&
       !messages.some(message => message.senderId !== peerId)
     ) {
@@ -678,7 +679,7 @@ export function ChatThreadScreen({ route, navigation }: Props) {
           )}
           <View style={styles.row}>
             <Text style={[typography.bodySm, styles.grow, styles.muted]}>
-              {thread?.priceCoins != null
+              {thread?.priceCoins === 0 ? 'Reply to customer' : thread?.priceCoins != null
                 ? thread.priceCoins +
                   ' coins/msg' +
                   (photoCost == null ? '' : ' · Photo ' + photoCost + ' coins')

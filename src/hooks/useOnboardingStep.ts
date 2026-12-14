@@ -17,7 +17,7 @@ export function useOnboardingStep(navigation: Pick<NativeStackNavigationProp<Onb
     pending.current = true;
     setSaving(true);
     try {
-      if (draft.signedInWithGoogle) {
+      if (draft.signedIn) {
         const user = await saveOnboardingStep(step, patch);
         if ('avatarUri' in patch) {
           patchDraft({ ...patch, avatarUri: user.avatarUrl ?? undefined });

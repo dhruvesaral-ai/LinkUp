@@ -10,6 +10,8 @@ import { OnboardingNameScreen } from '../screens/onboarding/OnboardingNameScreen
 import { OnboardingProfilePictureScreen } from '../screens/onboarding/OnboardingProfilePictureScreen';
 import { OnboardingSplashScreen } from '../screens/onboarding/OnboardingSplashScreen';
 import { OnboardingWelcomeScreen } from '../screens/onboarding/OnboardingWelcomeScreen';
+import { CreatorLoginScreen } from '../screens/onboarding/CreatorLoginScreen';
+import { CreatorOnboardingMediaScreen } from '../screens/CreatorMediaScreen';
 import { OnboardingStackParamList } from './onboardingTypes';
 
 const Stack = createNativeStackNavigator<OnboardingStackParamList>();
@@ -26,6 +28,8 @@ export function OnboardingNavigator() {
         }}>
         <Stack.Screen name="Splash" component={OnboardingSplashScreen} />
         <Stack.Screen name="Welcome" component={OnboardingWelcomeScreen} />
+        <Stack.Screen name="CreatorLogin" component={CreatorLoginScreen} />
+        <Stack.Screen name="CreatorMedia" component={CreatorOnboardingMediaScreen} />
         <Stack.Screen name="Location" component={OnboardingLocationScreen} />
         <Stack.Screen name="Gender" component={OnboardingGenderScreen} />
         <Stack.Screen

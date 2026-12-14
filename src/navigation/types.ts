@@ -14,6 +14,7 @@ export type CallMediaMode = 'voice' | 'video';
 export type RootStackParamList = {
   Onboarding: undefined;
   Main: undefined;
+  CreatorMedia: undefined;
   CreatorProfile: {
     creatorId: string;
     creator?: DiscoverCreator;
@@ -175,6 +176,7 @@ export type RootStackParamList = {
 };
 
 export type MainTabParamList = {
+  CreatorHome: undefined;
   Discover: undefined;
   Chats: undefined;
   Calls: undefined;

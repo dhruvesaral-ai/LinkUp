@@ -33,6 +33,7 @@ import {
   useCallsNotifications,
 } from '../context/CallsNotificationsContext';
 import { useWallet } from '../context/WalletContext';
+import { useProfileContext } from '../context/ProfileContext';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { colors, radii, space, typography } from '../theme/tokens';
 import { launchVideoCallFlow } from '../utils/videoCallLaunch';
@@ -58,6 +59,7 @@ const BUCKET_ORDER: DateBucket[] = ['Today', 'Yesterday', 'Earlier'];
 /** Main Calls tab with search bar, Voice/Video/Missed filters, quick redial, options sheet, and empty state. */
 export function CallsScreen() {
   const navigation = useNavigation<Nav>();
+  const isCreator = useProfileContext().account?.creatorProfile?.isActive;
   const { balance } = useWallet();
   const {
     callHistory,
@@ -192,11 +194,11 @@ export function CallsScreen() {
               </Text>
             </View>
             <View style={styles.emptyBtnWrap}>
-              <SoftButton
+              {!isCreator && <SoftButton
                 label="Discover people"
                 variant="primary"
                 onPress={() => navigation.navigate('Discover')}
-              />
+              />}
             </View>
           </View>
         )

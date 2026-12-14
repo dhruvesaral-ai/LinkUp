@@ -9,6 +9,7 @@ import {
   Image,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -154,6 +155,16 @@ export function OnboardingWelcomeScreen({ navigation }: Props) {
           </View>
 
           <GoogleSignInButton loading={loading} onPress={continueWithGoogle} resume={Boolean(account)} />
+          {!account && (
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => navigation.navigate('CreatorLogin')}
+              style={styles.creatorLogin}>
+              <Text style={[typography.bodyMd, styles.legal]}>
+                Are you a creator? <Text style={styles.legalLink}>Login here</Text>
+              </Text>
+            </Pressable>
+          )}
 
           {error || restoreError ? (
             <Text accessibilityRole="alert" style={[typography.bodySm, styles.errorText]}>
@@ -212,6 +223,7 @@ export function OnboardingWelcomeScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
+  creatorLogin: { paddingVertical: space.sm, alignItems: 'center' },
   screen: {
     backgroundColor: colors.surface,
   },

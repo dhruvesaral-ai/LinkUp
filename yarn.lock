@@ -4308,12 +4308,15 @@ __metadata:
     react-native-google-mobile-ads: ^17.5.0
     react-native-image-picker: ^8.2.0
     react-native-keychain: ^11.0.0
+    react-native-nitro-modules: ^0.37.2
+    react-native-nitro-sound: ^0.2.25
     react-native-permissions: ^5.4.2
     react-native-razorpay: 3.0.0
     react-native-reanimated: ^4.8.1
     react-native-safe-area-context: ^5.11.1
     react-native-screens: ^4.31.0
     react-native-vector-icons: ^10.3.0
+    react-native-video: ^6
     react-native-worklets: ^0.14.1
     react-test-renderer: 19.3.0
     sharp: ^0.35.6
@@ -8452,6 +8455,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"nitro-core@npm:0.37.2":
+  version: 0.37.2
+  resolution: "nitro-core@npm:0.37.2"
+  checksum: f0a065396a79ce680215afa8bcc8108c042b7d229aa307bf9f8380c7f67e82101dde1f409a44063b6dfcc32f7ba61c21e8179f957836a956a7a2b6115eef3c1f
+  languageName: node
+  linkType: hard
+
 "nocache@npm:^3.0.1":
   version: 3.0.4
   resolution: "nocache@npm:3.0.4"
@@ -9137,6 +9147,33 @@ __metadata:
   languageName: node
   linkType: hard
 
+"react-native-nitro-modules@npm:^0.37.2":
+  version: 0.37.2
+  resolution: "react-native-nitro-modules@npm:0.37.2"
+  dependencies:
+    nitro-core: 0.37.2
+  peerDependencies:
+    react: "*"
+    react-native: "*"
+  checksum: 094a4d87c0b57c7046c5f602e0be49d11d4d0f714e4151a45e0a7fe4dc6c2cd86d9ae14b4be46458cf528efa5b91d0624bdd5271cd2c494c57fa68c0a1e7217f
+  languageName: node
+  linkType: hard
+
+"react-native-nitro-sound@npm:^0.2.25":
+  version: 0.2.25
+  resolution: "react-native-nitro-sound@npm:0.2.25"
+  peerDependencies:
+    expo: ">=50.0.0"
+    react: "*"
+    react-native: "*"
+    react-native-nitro-modules: ">=0.37.2"
+  peerDependenciesMeta:
+    expo:
+      optional: true
+  checksum: 46751895a5d3f4cbe34df8d5a2930635548749b2ce78bd7839de9777c1d8fbc1e86e15f0a73065e91385f69c3e192d2e416843dd62573d7cce177540d82bdc1f
+  languageName: node
+  linkType: hard
+
 "react-native-permissions@npm:^5.4.2":
   version: 5.7.0
   resolution: "react-native-permissions@npm:5.7.0"
@@ -9210,6 +9247,16 @@ __metadata:
     fa6-upgrade: bin/fa6-upgrade.sh
     generate-icon: bin/generate-icon.js
   checksum: 5c431fd9a8e6efd355e34ed28ca7fa7eed30e89362280cbd1e474e6d16148c6c37f5c950a525ec0b428c79dc74b9fb7a61171fc509b6ab253e111456f3e49b71
+  languageName: node
+  linkType: hard
+
+"react-native-video@npm:^6":
+  version: 6.20.0
+  resolution: "react-native-video@npm:6.20.0"
+  peerDependencies:
+    react: "*"
+    react-native: "*"
+  checksum: 192aef8169096f3e0ee5eef43926e84417c34e921c078489f01f637e5bb5847fee94b16cd88ddbacf8ae2709cab3fba4ba66df6cdcfa7410e0ac51fcd74d13de
   languageName: node
   linkType: hard
 

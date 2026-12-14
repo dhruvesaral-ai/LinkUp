@@ -1,6 +1,8 @@
 export type OnboardingStackParamList = {
   Splash: undefined;
   Welcome: undefined;
+  CreatorLogin: undefined;
+  CreatorMedia: undefined;
   Location: undefined;
   Gender: undefined;
   DateOfBirth: undefined;

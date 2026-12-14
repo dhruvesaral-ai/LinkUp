@@ -12,7 +12,7 @@ export type UserLocation = {
 };
 
 export type OnboardingDraft = {
-  signedInWithGoogle: boolean;
+  signedIn: boolean;
   location?: UserLocation;
   locationSkipped: boolean;
   gender: Gender | null;

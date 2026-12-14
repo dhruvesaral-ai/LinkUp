@@ -1,9 +1,10 @@
+import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Image,
-  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import Video from 'react-native-video';
 import { IconCircleButton } from '../components/IconCircleButton';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { SkeletonBox } from '../components/system/SkeletonBox';
@@ -67,7 +69,18 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
   );
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [isPlayingVoice, setIsPlayingVoice] = useState(false);
+  const [isPlayingPreview, setIsPlayingPreview] = useState(false);
+  const [voicePlayback, setVoicePlayback] = useState<
+    'idle' | 'loading' | 'playing' | 'paused'
+  >('idle');
+  const voiceSampleUrl = live?.voiceSampleUrl;
+  const voiceSource = useMemo(
+    () => (voiceSampleUrl ? { uri: voiceSampleUrl } : undefined),
+    [voiceSampleUrl],
+  );
+  const isPlayingVoice = live
+    ? voicePlayback === 'loading' || voicePlayback === 'playing'
+    : isPlayingPreview;
   const [voiceStep, setVoiceStep] = useState(6);
   const [voiceConfirmOpen, setVoiceConfirmOpen] = useState(false);
   const [videoConfirmOpen, setVideoConfirmOpen] = useState(false);
@@ -125,13 +138,23 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
     }
   }
 
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        setVoicePlayback('idle');
+        setIsPlayingPreview(false);
+      },
+      [voiceSampleUrl],
+    ),
+  );
+
   useEffect(() => {
-    if (!isPlayingVoice) return;
+    if (!isPlayingPreview) return;
     const timer = setInterval(() => {
       setVoiceStep(current => (current + 1) % WAVEFORM_HEIGHTS.length);
     }, 350);
     return () => clearInterval(timer);
-  }, [isPlayingVoice]);
+  }, [isPlayingPreview]);
 
   const openChat = () => {
     if (live) {
@@ -357,32 +380,61 @@ export function CreatorProfileScreen({ navigation, route }: Props) {
           )}
         </View>
 
-        {(!live || live.voiceSampleUrl) && (
+        {(!live || voiceSource) && (
           <View style={styles.voiceCard}>
+            {voiceSource && voicePlayback !== 'idle' && (
+              <Video
+                key={voiceSampleUrl}
+                source={voiceSource}
+                style={styles.voicePlayer}
+                paused={voicePlayback === 'paused'}
+                controls={false}
+                allowsExternalPlayback={false}
+                playInBackground={false}
+                preventsDisplaySleepDuringVideoPlayback={false}
+                ignoreSilentSwitch="ignore"
+                onAudioBecomingNoisy={() => setVoicePlayback('paused')}
+                onLoad={() =>
+                  setVoicePlayback(state => (state === 'loading' ? 'playing' : state))
+                }
+                onEnd={() => setVoicePlayback('idle')}
+                onError={() => {
+                  setVoicePlayback('idle');
+                  Alert.alert('Could not play the voice intro', 'Try again in a moment.');
+                }}
+              />
+            )}
             <Pressable
               accessibilityRole="button"
+              accessibilityState={{ busy: voicePlayback === 'loading' }}
               accessibilityLabel={
                 isPlayingVoice
                   ? 'Pause voice introduction'
                   : 'Play voice introduction'
               }
               onPress={() => {
-                if (live?.voiceSampleUrl) {
-                  void Linking.openURL(live.voiceSampleUrl).catch(() =>
-                    Alert.alert('Could not open the voice intro.'),
-                  );
-                } else setIsPlayingVoice(playing => !playing);
+                if (voiceSource) {
+                  setVoicePlayback(state => {
+                    if (state === 'idle') return 'loading';
+                    if (state === 'paused') return 'playing';
+                    return 'paused';
+                  });
+                } else setIsPlayingPreview(playing => !playing);
               }}
               style={({ pressed }) => [
                 styles.voicePlayBtn,
                 pressed && styles.voicePlayBtnPressed,
               ]}
             >
-              <Feather
-                name={isPlayingVoice ? 'pause' : 'play'}
-                size={22}
-                color={colors.onPrimary}
-              />
+              {voicePlayback === 'loading' ? (
+                <ActivityIndicator color={colors.onPrimary} />
+              ) : (
+                <Feather
+                  name={isPlayingVoice ? 'pause' : 'play'}
+                  size={22}
+                  color={colors.onPrimary}
+                />
+              )}
             </Pressable>
 
             <View style={styles.voiceMeta}>
@@ -684,6 +736,12 @@ function RateCard({
 }
 
 const styles = StyleSheet.create({
+  voicePlayer: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    opacity: 0,
+  },
   photoPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   screen: {
     backgroundColor: colors.surface,

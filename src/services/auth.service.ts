@@ -48,6 +48,20 @@ export class AuthService {
     return user;
   }
 
+  requestCreatorOtp(phone: string) {
+    return apiMethods.post<{ challengeId: string; retryAfterSeconds: number }>(
+      '/api/auth/creator/otp', { phone },
+    );
+  }
+
+  async verifyCreatorOtp(phone: string, challengeId: string, code: string) {
+    const { user, ...next } = await apiMethods.post<Tokens & { user: Account }>(
+      '/api/auth/creator/verify', { phone, challengeId, code },
+    );
+    await this.storeTokens(next);
+    return user;
+  }
+
   async restoreSession() {
     if (!this.tokens) {
       const credential = await Keychain.getGenericPassword({

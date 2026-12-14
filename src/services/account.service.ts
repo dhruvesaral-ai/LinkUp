@@ -11,9 +11,13 @@ export type BankDetailsSummary = {
 
 export type CreatorProfile = {
   isActive: boolean;
+  isOnline?: boolean;
+  mediaReady?: boolean;
   upiId: string | null;
   bankDetails: BankDetailsSummary | null;
 };
+
+export type CreatorMedia = { photoUrls: string[]; voiceSampleUrl: string | null };
 
 export type UpdateCreatorPayload = {
   isActive: boolean;
@@ -91,6 +95,24 @@ export class AccountService {
       '/api/me/creator',
       body,
     );
+  }
+
+  creatorMedia() {
+    return authService.http.get<{ media: CreatorMedia }>('/api/me/creator/media');
+  }
+
+  uploadCreatorMedia(kind: 'photos' | 'voice', uri: string) {
+    const form = new FormData();
+    form.append('file', {
+      uri,
+      name: kind === 'voice' ? 'voice.m4a' : 'photo',
+      type: kind === 'voice' ? 'audio/mp4' : 'application/octet-stream',
+    });
+    return authService.http.post<{ media: CreatorMedia }>(`/api/me/creator/media/${kind}`, form);
+  }
+
+  setCreatorAvailability(online: boolean) {
+    return authService.http.put<{ isOnline: boolean }>('/api/me/creator/availability', { online });
   }
 
   people(creatorsOnly = false) {

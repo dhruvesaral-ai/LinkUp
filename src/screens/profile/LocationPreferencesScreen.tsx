@@ -20,7 +20,7 @@ import {
 import type { RootStackParamList } from '../../navigation/types';
 import { colors, radii, space, typography } from '../../theme/tokens';
 import type { UserLocation } from '../../types';
-import { getCurrentCoords, requestLocationWhenInUse } from '../../utils/location';
+import { getCurrentCoords, locationErrorMessage, requestLocationWhenInUse } from '../../utils/location';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LocationPreferences'>;
 
@@ -42,8 +42,8 @@ export function LocationPreferencesScreen({ navigation }: Props) {
       }
       const coords = await getCurrentCoords();
       setLocation({ ...coords, updatedAt: new Date().toISOString() });
-    } catch {
-      Alert.alert('Could not read your location', 'Try again or choose a city below.');
+    } catch (cause) {
+      Alert.alert('Could not read your location', `${locationErrorMessage(cause)} You can also choose a city below.`);
     } finally {
       setLocating(false);
     }

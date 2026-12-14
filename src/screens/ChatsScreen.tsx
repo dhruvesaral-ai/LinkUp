@@ -11,6 +11,7 @@ import { CoinBalancePill } from '../components/CoinBalancePill';
 import { ConversationList } from '../components/ConversationList';
 import { ScreenSafeArea } from '../components/ScreenSafeArea';
 import { useWallet } from '../context/WalletContext';
+import { useProfileContext } from '../context/ProfileContext';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { colors, radii, space, typography } from '../theme/tokens';
 
@@ -22,14 +23,15 @@ type Nav = CompositeNavigationProp<
 export function ChatsScreen() {
   const navigation = useNavigation<Nav>();
   const { balance } = useWallet();
+  const creator = useProfileContext().account?.creatorProfile?.isActive;
   return (
     <ScreenSafeArea style={styles.screen}>
       <View style={styles.header}>
-        <Text style={[typography.headlineLg, styles.title]}>Messages</Text>
-        <CoinBalancePill
+        <Text style={[typography.headlineLg, styles.title]}>{creator ? 'Customer messages' : 'Messages'}</Text>
+        {!creator && <CoinBalancePill
           balance={balance}
           onPress={() => navigation.navigate('MyWallet')}
-        />
+        />}
       </View>
       <View style={styles.tools}>
         <Pressable
@@ -62,7 +64,7 @@ export function ChatsScreen() {
         </View>
       </View>
       <ConversationList
-        onDiscover={() => navigation.navigate('Discover')}
+        onDiscover={creator ? undefined : () => navigation.navigate('Discover')}
         onOpen={item =>
           navigation.navigate('ChatThread', {
             chatId: item.id,

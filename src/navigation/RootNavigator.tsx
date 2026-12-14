@@ -21,6 +21,7 @@ import { SearchCallHistoryScreen } from '../screens/calls/SearchCallHistoryScree
 import { ChatSearchScreen } from '../screens/ChatSearchScreen';
 import { ChatThreadScreen } from '../screens/ChatThreadScreen';
 import { CreatorProfileScreen } from '../screens/CreatorProfileScreen';
+import { CreatorMediaScreen } from '../screens/CreatorMediaScreen';
 import { NotificationCentreScreen } from '../screens/notifications/NotificationCentreScreen';
 import { NotificationPermissionScreen } from '../screens/notifications/NotificationPermissionScreen';
 import { NotificationPreferencesScreen } from '../screens/notifications/NotificationPreferencesScreen';
@@ -86,7 +87,8 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function RootNavigator() {
   const { refreshNotifications } = useCallsNotifications();
-  const { profile, loading } = useProfileContext();
+  const { profile, loading, account } = useProfileContext();
+  const isCreator = account?.creatorProfile?.isActive === true;
   const [banner, setBanner] = useState<ForegroundBanner | null>(null);
   const signedInRef = useRef(false);
   const openedVoiceCallId = useRef<string | undefined>(undefined);
@@ -300,10 +302,11 @@ export function RootNavigator() {
           ) : (
             <Stack.Screen name="Main" component={MainTabs} />
           )}
-          <Stack.Screen
+          {!isCreator && <Stack.Screen
             name="CreatorProfile"
             component={CreatorProfileScreen}
-          />
+          />}
+          {isCreator && <Stack.Screen name="CreatorMedia" component={CreatorMediaScreen} />}
           <Stack.Screen name="ChatSearch" component={ChatSearchScreen} />
           <Stack.Screen name="ChatThread" component={ChatThreadScreen} />
           <Stack.Screen

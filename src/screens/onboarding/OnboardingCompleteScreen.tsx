@@ -23,7 +23,7 @@ const illustrationSource = require('../../../assets/illustrations/profile-comple
 
 export function OnboardingCompleteScreen({ navigation }: Props) {
   const { draft } = useOnboarding();
-  const { finishOnboarding, completePreviewOnboarding } =
+  const { account, finishOnboarding, completePreviewOnboarding } =
     useProfileContext();
   const [saving, setSaving] = useState(false);
 
@@ -31,6 +31,10 @@ export function OnboardingCompleteScreen({ navigation }: Props) {
     if (saving) return;
     if (!draft.displayName.trim() || !draft.gender || !draft.dateOfBirth) {
       Alert.alert('Profile details required', 'Go back and finish your profile details.');
+      return;
+    }
+    if (account?.creatorProfile?.isActive) {
+      navigation.navigate('CreatorMedia');
       return;
     }
     setSaving(true);
@@ -46,7 +50,7 @@ export function OnboardingCompleteScreen({ navigation }: Props) {
     };
 
     try {
-      if (draft.signedInWithGoogle) {
+      if (draft.signedIn) {
         await finishOnboarding();
       } else {
         completePreviewOnboarding(nextProfile);
@@ -106,7 +110,7 @@ export function OnboardingCompleteScreen({ navigation }: Props) {
             <ActivityIndicator color={colors.onPrimary} />
           ) : (
             <Text style={[typography.labelLg, styles.exploreBtnText]}>
-              Explore Vibelo
+              {account?.creatorProfile?.isActive ? 'Add creator media' : 'Explore Vibelo'}
             </Text>
           )}
         </Pressable>

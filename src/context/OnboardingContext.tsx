@@ -4,7 +4,7 @@ import { fromGender } from '../hooks/useProfile';
 import type { Account } from '../services/account.service';
 
 const emptyDraft: OnboardingDraft = {
-  signedInWithGoogle: false,
+  signedIn: false,
   location: undefined,
   locationSkipped: false,
   gender: 'woman',
@@ -32,7 +32,7 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
       draft,
       restoreDraft: account => setDraft({
         ...emptyDraft,
-        signedInWithGoogle: true,
+        signedIn: true,
         location: account.location ?? undefined,
         gender: account.gender ? fromGender[account.gender] : emptyDraft.gender,
         displayName: account.displayName ?? '',

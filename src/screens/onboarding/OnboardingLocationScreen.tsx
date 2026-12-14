@@ -18,6 +18,7 @@ import type { OnboardingStackParamList } from '../../navigation/onboardingTypes'
 import { colors, radii, space, typography } from '../../theme/tokens';
 import {
   getCurrentCoords,
+  locationErrorMessage,
   openLocationSettings,
   requestLocationWhenInUse,
 } from '../../utils/location';
@@ -61,10 +62,8 @@ export function OnboardingLocationScreen({ navigation }: Props) {
         },
         locationSkipped: false,
       });
-    } catch {
-      setError(
-        'Could not read your location right now. You can retry or tap Not Now.',
-      );
+    } catch (cause) {
+      setError(`${locationErrorMessage(cause)} You can also tap Not Now to continue.`);
     } finally {
       setLoading(false);
     }

@@ -9,6 +9,8 @@ import Feather from 'react-native-vector-icons/Feather';
 import { CallsScreen } from '../screens/CallsScreen';
 import { ChatsScreen } from '../screens/ChatsScreen';
 import { DiscoverScreen } from '../screens/DiscoverScreen';
+import { CreatorHomeScreen } from '../screens/CreatorHomeScreen';
+import { useProfileContext } from '../context/ProfileContext';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { colors, radii, space, typography } from '../theme/tokens';
 import { MainTabParamList } from './types';
@@ -17,6 +19,7 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 
 const tabIcons: Record<keyof MainTabParamList, string> = {
   Discover: 'compass',
+  CreatorHome: 'grid',
   Chats: 'message-circle',
   Calls: 'phone',
   Profile: 'user',
@@ -83,11 +86,14 @@ function SoftHoneyTabBar({ state, descriptors, navigation }: BottomTabBarProps) 
 const renderTabBar = (props: BottomTabBarProps) => <SoftHoneyTabBar {...props} />;
 
 export function MainTabs() {
+  const isCreator = useProfileContext().account?.creatorProfile?.isActive;
   return (
     <Tab.Navigator
       tabBar={renderTabBar}
       screenOptions={{ headerShown: false }}>
-      <Tab.Screen name="Discover" component={DiscoverScreen} />
+      {isCreator
+        ? <Tab.Screen name="CreatorHome" component={CreatorHomeScreen} options={{ title: 'Dashboard' }} />
+        : <Tab.Screen name="Discover" component={DiscoverScreen} />}
       <Tab.Screen name="Chats" component={ChatsScreen} />
       <Tab.Screen name="Calls" component={CallsScreen} />
       <Tab.Screen name="Profile" component={ProfileScreen} />

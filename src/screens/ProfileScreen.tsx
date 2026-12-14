@@ -46,7 +46,7 @@ function calculateAge(dobIso: string): number {
 /** Main Profile tab with identity summary, Soft Honey wallet banner, and organized settings menu. */
 export function ProfileScreen() {
   const navigation = useNavigation<Nav>();
-  const { clearProfile } = useProfileContext();
+  const { clearProfile, account } = useProfileContext();
   const { displayName, dateOfBirth, avatarUri, city, languages } =
     useProfileSettings();
   const { balance } = useWallet();
@@ -165,11 +165,11 @@ export function ProfileScreen() {
             onPress={() => navigation.navigate('EditProfile')}
           />
           <View style={styles.divider} />
-          <MenuRow
+          {!account?.creatorProfile?.isActive && <MenuRow
             icon="favorite-border"
             label="Favourite creators"
             onPress={() => navigation.navigate('FavouriteCreators')}
-          />
+          />}
           <View style={styles.divider} />
           <MenuRow
             icon="translate"
