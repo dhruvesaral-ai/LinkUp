@@ -1,1 +1,1 @@
-export const apiOrigin = 'https://apivibelocom.vercel.app';
+export const apiOrigin = 'https://129.121.134.79';
