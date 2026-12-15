@@ -1,6 +1,13 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  NativeModules,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { IconCircleButton } from '../../components/IconCircleButton';
 import { ScreenSafeArea } from '../../components/ScreenSafeArea';
 import { SoftButton } from '../../components/SoftButton';
@@ -14,6 +21,12 @@ import { authService } from '../../services/auth.service';
 import { colors, radii, space, typography } from '../../theme/tokens';
 
 type Props = NativeStackScreenProps<OnboardingStackParamList, 'CreatorLogin'>;
+const smsConsent =
+  Platform.OS === 'android'
+    ? (NativeModules.CreatorOtpConsent as
+        | { listen(): Promise<string | null>; stop(): void }
+        | undefined)
+    : undefined;
 
 export function CreatorLoginScreen({ navigation }: Props) {
   const { acceptAccount } = useProfileContext();
@@ -26,6 +39,15 @@ export function CreatorLoginScreen({ navigation }: Props) {
   const [error, setError] = useState('');
   const working = useRef(false);
   const resendAt = useRef(0);
+  const smsAttempt = useRef(0);
+
+  useEffect(
+    () => () => {
+      smsAttempt.current += 1;
+      smsConsent?.stop();
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!challenge) return;
@@ -46,11 +68,24 @@ export function CreatorLoginScreen({ navigation }: Props) {
     setError('');
     try {
       if (sendCode || !challenge) {
+        const attempt = ++smsAttempt.current;
+        setCode('');
+        void smsConsent
+          ?.listen()
+          .then(received => {
+            if (
+              attempt === smsAttempt.current &&
+              received &&
+              /^\d{4}$/.test(received)
+            ) {
+              setCode(received);
+            }
+          })
+          .catch(() => {});
         const result = await authService.requestCreatorOtp(phone);
         resendAt.current = Date.now() + result.retryAfterSeconds * 1000;
         setSeconds(result.retryAfterSeconds);
         setChallenge(result.challengeId);
-        setCode('');
         return;
       }
       const user = await authService.verifyCreatorOtp(phone, challenge, code);
@@ -66,6 +101,10 @@ export function CreatorLoginScreen({ navigation }: Props) {
         ],
       });
     } catch (cause) {
+      if (sendCode || !challenge) {
+        smsAttempt.current += 1;
+        smsConsent?.stop();
+      }
       setError(
         cause instanceof Error
           ? cause.message
@@ -94,23 +133,54 @@ export function CreatorLoginScreen({ navigation }: Props) {
             ? `Enter the four-digit code sent to +91 ${phone}.`
             : 'Enter the mobile number registered on your creator profile.'}
         </Text>
-        <View style={styles.field}>
-          {!challenge && (
+        {challenge ? (
+          <View style={styles.codeRow}>
+            {Array.from({ length: 4 }, (_, index) => (
+              <View
+                key={index}
+                style={styles.codeBox}
+                importantForAccessibility="no-hide-descendants"
+                accessibilityElementsHidden
+              >
+                <Text style={[typography.headlineMd, styles.text]}>
+                  {code[index] ?? ''}
+                </Text>
+              </View>
+            ))}
+            <TextInput
+              autoFocus
+              accessibilityLabel="Four-digit one-time code"
+              keyboardType="number-pad"
+              autoComplete={Platform.OS === 'android' ? 'sms-otp' : undefined}
+              textContentType={
+                Platform.OS === 'ios' ? 'oneTimeCode' : undefined
+              }
+              importantForAutofill="yes"
+              maxLength={4}
+              editable={!busy}
+              value={code}
+              onChangeText={value =>
+                setCode(value.replace(/\D/g, '').slice(0, 4))
+              }
+              caretHidden
+              style={styles.codeInput}
+            />
+          </View>
+        ) : (
+          <View style={styles.field}>
             <Text style={[typography.labelLg, styles.text]}>+91</Text>
-          )}
-          <TextInput
-            accessibilityLabel={challenge ? 'One-time code' : 'Mobile number'}
-            keyboardType="number-pad"
-            autoComplete={challenge ? 'sms-otp' : 'tel-national'}
-            maxLength={challenge ? 4 : 10}
-            editable={!busy}
-            value={challenge ? code : phone}
-            onChangeText={value =>
-              (challenge ? setCode : setPhone)(value.replace(/\D/g, ''))
-            }
-            style={[typography.bodyLg, styles.input]}
-          />
-        </View>
+            <TextInput
+              accessibilityLabel="Mobile number"
+              keyboardType="number-pad"
+              autoComplete="tel-national"
+              maxLength={10}
+              editable={!busy}
+              value={phone}
+              onChangeText={value => setPhone(value.replace(/\D/g, ''))}
+              style={[typography.bodyLg, styles.input]}
+            />
+          </View>
+        )}
         {!!error && (
           <Text
             accessibilityRole="alert"
@@ -141,14 +211,6 @@ export function CreatorLoginScreen({ navigation }: Props) {
               disabled={busy || seconds > 0}
               onPress={() => void submit(true)}
             />
-            <SoftButton
-              label="Change number"
-              disabled={busy}
-              onPress={() => {
-                setChallenge(undefined);
-                setError('');
-              }}
-            />
           </>
         )}
       </View>
@@ -173,6 +235,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
   },
   input: { flex: 1, color: colors.onSurface, minHeight: 48 },
+  codeRow: { flexDirection: 'row', gap: space.sm },
+  codeBox: {
+    flex: 1,
+    height: 56,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  codeInput: { ...StyleSheet.absoluteFill, color: 'transparent' },
   text: { color: colors.onSurface },
   error: { color: colors.error },
 });
