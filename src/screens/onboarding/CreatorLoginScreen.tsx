@@ -21,12 +21,12 @@ import { authService } from '../../services/auth.service';
 import { colors, radii, space, typography } from '../../theme/tokens';
 
 type Props = NativeStackScreenProps<OnboardingStackParamList, 'CreatorLogin'>;
-const smsConsent =
-  Platform.OS === 'android'
-    ? (NativeModules.CreatorOtpConsent as
-        | { listen(): Promise<string | null>; stop(): void }
-        | undefined)
-    : undefined;
+function getSmsConsent() {
+  if (Platform.OS !== 'android') return undefined;
+  return NativeModules?.CreatorOtpConsent as
+    | { listen(): Promise<string | null>; stop(): void }
+    | undefined;
+}
 
 export function CreatorLoginScreen({ navigation }: Props) {
   const { acceptAccount } = useProfileContext();
@@ -44,7 +44,7 @@ export function CreatorLoginScreen({ navigation }: Props) {
   useEffect(
     () => () => {
       smsAttempt.current += 1;
-      smsConsent?.stop();
+      getSmsConsent()?.stop();
     },
     [],
   );
@@ -70,7 +70,7 @@ export function CreatorLoginScreen({ navigation }: Props) {
       if (sendCode || !challenge) {
         const attempt = ++smsAttempt.current;
         setCode('');
-        void smsConsent
+        void getSmsConsent()
           ?.listen()
           .then(received => {
             if (
@@ -103,7 +103,7 @@ export function CreatorLoginScreen({ navigation }: Props) {
     } catch (cause) {
       if (sendCode || !challenge) {
         smsAttempt.current += 1;
-        smsConsent?.stop();
+        getSmsConsent()?.stop();
       }
       setError(
         cause instanceof Error
